@@ -337,6 +337,7 @@ export const de: Messages = {
     skip: 'Vorerst überspringen',
     shortcutTitle: 'Wähl deine Taste',
     shortcutLead: 'Halte sie gedrückt, während du sprichst. Tipp zweimal für freihändiges Diktieren und noch einmal zum Beenden.',
+    shortcutLeadLinux: 'Drücken startet, erneut drücken beendet. GNOME fragt einmal, ob Yap die Taste verwenden darf.',
     tryTitle: 'Ausprobieren',
     finish: 'Yap verwenden',
     testerInactive: 'Die Tastenerkennung läuft noch nicht. Sieh im Schritt Zugriff nach.',
@@ -346,6 +347,7 @@ export const de: Messages = {
 
   tryIt: {
     hint: 'Klick in das Feld, halte {key} gedrückt, sag einen Satz und lass los.',
+    hintLinux: 'Klick in das Feld, drück {key}, sag einen Satz und drück {key} erneut.',
     placeholder: 'Hier landen deine Worte…',
   },
 
@@ -371,7 +373,10 @@ export const de: Messages = {
     dictationKey: 'Diktiertaste',
     recordingHint: 'Drück die Taste oder Kombination. Escape bricht ab.',
     idleHint: 'Halten zum Sprechen, zweimal tippen für freihändig.',
+    idleHintLinux: 'Drücken startet die Aufnahme, erneut drücken beendet sie.',
     pressKey: 'Taste drücken…',
+    needsCombination:
+      'Ein globales Kürzel braucht eine reguläre Taste. Halte Strg, Alt oder Umschalt und drück eine Taste.',
     useFn: 'Die fn-Taste verwenden',
     useFnHint: 'Halte fn (🌐) zum Diktieren. Funktioniert auf jeder Mac-Tastatur.',
     keyboardSettings: 'Tastatureinstellungen',
@@ -391,7 +396,7 @@ export const de: Messages = {
       'helper-crashing': 'Das native Hilfsprogramm stürzt immer wieder ab. Beende Yap und öffne es neu.',
       reconnecting: 'Die Tastenerkennung verbindet sich neu…',
       'fn-unsupported': 'Die fn-Taste gibt es unter Windows nicht. Wähl eine andere Diktiertaste.',
-      'key-unsupported': 'Diese Taste kann unter Windows keine Diktiertaste sein. Wähl eine andere.',
+      'key-unsupported': 'Diese Taste kann keine Diktiertaste sein. Wähl eine andere.',
       'listener-failed': 'Die Tastenerkennung konnte nicht starten.',
       stopped: 'Die Tastenerkennung wurde beendet.',
       unsupported: 'Auf diesem System gibt es keine globale Tastenerkennung.',
@@ -481,9 +486,11 @@ export const de: Messages = {
   status: {
     ready: 'Bereit',
     holdToDictate: (key) => `Halte ${key} gedrückt, um zu diktieren.`,
+    pressToDictate: (key) => `Drück ${key} zum Starten, erneut drücken zum Beenden.`,
     listening: 'Hört zu',
     handsfree: 'Freihändig',
     pressToFinish: (key) => `Drück ${key}, um zu beenden.`,
+    pressAgainToFinish: (key) => `Drück ${key} erneut, um zu beenden.`,
     releaseToFinish: (key) => `Lass ${key} los, um zu beenden.`,
     phases: {
       transcribing: 'Transkribiert',

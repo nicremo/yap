@@ -56,3 +56,37 @@ export const systemPreferences = {
   getMediaAccessStatus: () => 'granted',
   askForMediaAccess: async () => true,
 };
+
+let shortcutHandlers = new Map<string, () => void>();
+let shortcutRegistrationFails = false;
+let shortcutUnregisterLeaks = false;
+
+export const globalShortcut = {
+  register: (accelerator: string, callback: () => void) => {
+    if (shortcutRegistrationFails) return false;
+    shortcutHandlers.set(accelerator, callback);
+    return true;
+  },
+  unregister: (accelerator: string) => {
+    // Electron 43's Wayland portal path keeps the old callback registered.
+    if (!shortcutUnregisterLeaks) shortcutHandlers.delete(accelerator);
+  },
+  unregisterAll: () => {
+    shortcutHandlers.clear();
+  },
+  isRegistered: (accelerator: string) => shortcutHandlers.has(accelerator),
+  // Test hooks: not part of Electron's API.
+  __trigger: (accelerator: string) => shortcutHandlers.get(accelerator)?.(),
+  __registered: () => [...shortcutHandlers.keys()],
+  __failRegistration: (fail: boolean) => {
+    shortcutRegistrationFails = fail;
+  },
+  __leakUnregister: (leak: boolean) => {
+    shortcutUnregisterLeaks = leak;
+  },
+  __reset: () => {
+    shortcutHandlers = new Map();
+    shortcutRegistrationFails = false;
+    shortcutUnregisterLeaks = false;
+  },
+};

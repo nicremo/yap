@@ -5,6 +5,8 @@
  *   double tap      start on the first press, keep recording hands-free,
  *                   the next press stops
  *   single tap      start on press, cancel when no second tap follows
+ *   toggle          start/stop per activation, for platforms that cannot
+ *                   report a release (Wayland global shortcuts)
  *
  * Recording starts on the very first press in every case. Waiting to find
  * out whether a press is a tap or a hold would cut off the first words.
@@ -34,6 +36,8 @@ export class GestureMachine {
   private state: GestureState = 'idle';
   private downAt = 0;
   private timer: unknown = null;
+  /** True while 'holding' came from toggle(), which has no release to wait for. */
+  private toggled = false;
 
   constructor(
     private readonly onAction: (action: GestureAction) => void,
@@ -48,6 +52,7 @@ export class GestureMachine {
     switch (this.state) {
       case 'idle':
         this.state = 'holding';
+        this.toggled = false;
         this.downAt = this.clock.now();
         this.onAction('start');
         break;
@@ -94,6 +99,30 @@ export class GestureMachine {
     }
   }
 
+  /**
+   * Platforms that cannot report a key release (Wayland global shortcuts)
+   * flip between recording and idle on every activation instead.
+   * Returns whether the recording is now running.
+   */
+  toggle(): boolean {
+    if (this.state === 'idle') {
+      this.state = 'holding';
+      this.toggled = true;
+      this.downAt = this.clock.now();
+      this.onAction('start');
+      // The callback can synchronously reject the start (missing API key) and
+      // reset the machine, so ask the state rather than assuming success.
+      return this.state === 'holding';
+    }
+    if (this.state !== 'releasing') {
+      this.clearTimer();
+      this.state = 'idle';
+      this.toggled = false;
+      this.onAction('stop');
+    }
+    return false;
+  }
+
   /** Another key went down while the hotkey was held: it is being used as a modifier. */
   chord(): void {
     if (this.state === 'holding') {
@@ -106,7 +135,11 @@ export class GestureMachine {
   reset(): void {
     this.clearTimer();
     // A key that is still held must not count as a tap when it is released.
-    this.state = this.state === 'holding' ? 'releasing' : 'idle';
+    // A toggle activation has no release to wait for, so it goes straight to
+    // idle; otherwise Linux would stay in 'releasing' and ignore every later
+    // activation until the app restarts.
+    this.state = this.state === 'holding' && !this.toggled ? 'releasing' : 'idle';
+    this.toggled = false;
   }
 
   private clearTimer(): void {

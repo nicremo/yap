@@ -11,6 +11,7 @@
   "private": true,
   "type": "module",
   "description": "Free, open source dictation for macOS and Windows. A Wispr Flow alternative with fast Groq transcription and optional local Whisper.",
+  "desktopName": "ai.yap.Yap",
   "keywords": [
     "dictation",
     "speech-to-text",
@@ -26,17 +27,19 @@
   "main": "dist/main/index.js",
   "scripts": {
     "dev": "electron-vite dev",
+    "postinstall": "install-electron",
     "build": "electron-vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "node tests/e2e/dictation.e2e.mjs",
     "screenshots": "node scripts/capture-screenshots.mjs",
     "build:native": "node scripts/build-helper-platform.js",
+    "install:dev-desktop": "node scripts/install-dev-desktop.js",
     "test:helper": "node scripts/helper-smoke-test.mjs",
-    "package": "npm run build && npm run build:native && electron-builder",
+    "package": "npm run build && npm run build:native -- --allow-missing && electron-builder",
     "release:mac": "node scripts/release-mac.mjs",
-    "package:mac": "npm run build && npm run build:native && electron-builder --mac",
-    "package:win": "npm run build && npm run build:native && electron-builder --win"
+    "package:mac": "npm run build && npm run build:native -- --allow-missing && electron-builder --mac",
+    "package:win": "npm run build && npm run build:native -- --allow-missing && electron-builder --win"
   },
   "build": {
     "appId": "ai.yap.desktop",
@@ -115,6 +118,10 @@
         "!**/node_modules/onnxruntime-node/bin/napi-v*/darwin/**"
       ]
     },
+    "linux": {
+      "executableName": "ai.yap.Yap",
+      "category": "Utility"
+    },
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
@@ -144,7 +151,7 @@
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^5.2.0",
-    "electron": "^41.2.0",
+    "electron": "^43.2.0",
     "electron-builder": "^26.8.1",
     "electron-vite": "^5.0.0",
     "playwright-core": "^1.56.1",
