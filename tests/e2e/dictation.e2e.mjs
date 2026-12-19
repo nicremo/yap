@@ -13,7 +13,7 @@
    Usage: npm run build && xvfb-run -a npm run test:e2e */
 
 import { createServer } from 'node:http';
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, rmdir, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
@@ -218,8 +218,8 @@ async function run(context) {
   expect(chat.messages.some((message) => message.role === 'user' && message.content.includes(TRANSCRIPT)), 'the transcript is what gets polished');
 
   expect(
-    result.phase === 'done' && result.title === 'Copied' && /No text field was focused/.test(result.detail),
-    'nothing is pasted into Yap itself: the text is copied instead',
+    result.phase === 'done' && result.title === 'Copied' && result.delivery === 'copied' && /clipboard/i.test(result.detail),
+    'the text is copied while Yap is in front',
     result,
   );
   expect(result.preview === POLISHED, 'the polished text is shown', result.preview);
@@ -240,9 +240,9 @@ async function run(context) {
   await sleep(1_200);
   await hotkey('up');
   result = await waitForResult(since);
-  // No native helper on Linux, so the paste itself is unavailable: what
-  // matters is that Yap tried to paste instead of refusing the target.
-  expect(result.title === 'Copied instead', 'Yap pastes into its own text field', result);
+  // Linux has no native helper and no automatic paste; a focused Yap window
+  // still gets the text on the clipboard for a manual paste.
+  expect(result.title === 'Copied' && result.delivery === 'copied', 'Yap copies while its own text field has focus', result);
   await window.click('.nav-item:has-text("Dictionary")');
   expect((await ownTextField()) === false, 'a focused button is not a target');
 
@@ -257,12 +257,16 @@ async function run(context) {
   const tapStatuses = await window.evaluate((from) => window.__statuses.slice(from), since);
   expect(tapStatuses.at(-1)?.phase === 'idle', 'the app is idle again', tapStatuses.at(-1));
 
-  console.log('\nWith auto-paste and "Keep on clipboard" off, the clipboard is left alone');
+  console.log('\nWith "Keep on clipboard" off, the clipboard is left alone');
   await window.click('.nav-item:has-text("Settings")');
-  const autoPaste = window.getByRole('switch', { name: 'Paste automatically' });
-  await autoPaste.click();
-  await waitFor('auto-paste to turn off', async () => (await autoPaste.getAttribute('aria-checked')) === 'false');
-  expect((await window.getByRole('switch', { name: 'Keep on clipboard' }).getAttribute('aria-checked')) === 'false', '"Keep on clipboard" is off');
+  expect(
+    !(await window.getByRole('switch', { name: 'Paste automatically' }).isVisible()),
+    'automatic paste is hidden on Linux',
+  );
+  const keepOnClipboard = window.getByRole('switch', { name: 'Keep on clipboard' });
+  expect((await keepOnClipboard.getAttribute('aria-checked')) === 'true', '"Keep on clipboard" is on for a new Linux install');
+  await keepOnClipboard.click();
+  await waitFor('clipboard retention to turn off', async () => (await keepOnClipboard.getAttribute('aria-checked')) === 'false');
   await app.evaluate(({ clipboard }) => clipboard.writeText('something the user copied'));
 
   since = await statusCount();
@@ -277,6 +281,13 @@ async function run(context) {
     return entries.length >= 3 && entries;
   }, 3_000);
   expect(history.every((entry) => entry.status === 'success'), 'every dictation is in the history', history.map((entry) => entry.status));
+
+  console.log('\nExplicit History redelivery works while Yap is in front');
+  since = await statusCount();
+  await window.evaluate((id) => window.yap.pasteHistoryEntry(id, 'raw'), first.id);
+  result = await waitForResult(since);
+  expect(result.delivery === 'copied' && result.preview === TRANSCRIPT, 'History redelivery copies the selected raw text with automatic copying off', result);
+  expect((await readClipboard()) === TRANSCRIPT, 'the selected raw text is on the clipboard');
 
   console.log('\nA shortcut of your own copies the last dictation from anywhere');
   await window.getByRole('button', { name: 'Set shortcut' }).click();
@@ -304,7 +315,7 @@ async function run(context) {
   await window.getByRole('radio', { name: 'Deutsch' }).click();
   await window.waitForSelector('.nav-item:has-text("Einstellungen")', { timeout: 5_000 });
   expect((await window.evaluate(() => document.documentElement.lang)) === 'de', 'the main window speaks German');
-  expect(await window.getByRole('switch', { name: 'Automatisch einfügen' }).isVisible(), 'the settings are in German');
+  expect(await window.getByRole('switch', { name: 'In der Zwischenablage behalten' }).isVisible(), 'the settings are in German');
   const overlay = app.windows().find((page) => page.url().includes('#overlay'));
   expect((await overlay.evaluate(() => document.documentElement.lang)) === 'de', 'the dictation pill switches too');
 
@@ -321,7 +332,8 @@ async function run(context) {
     }),
   );
   console.log(`      pill: ${pillLabel}`);
-  const stored = JSON.parse(await readFile(path.join(userData, 'settings.json'), 'utf8'));
+  const settingsFile = path.join(userData, 'settings.json');
+  const stored = JSON.parse(await readFile(settingsFile, 'utf8'));
   expect(stored.uiLanguage === 'de', 'the choice is saved', stored.uiLanguage);
 
   console.log('\nClosing the window keeps Yap running in the menu bar');
@@ -339,6 +351,12 @@ async function run(context) {
   await sleep(200);
   const visibility = await mainWindowVisible();
   expect(visibility.length === 1 && visibility[0] === false, 'the window hides instead of closing', visibility);
+  const clipboardBeforeRedelivery = await readClipboard();
+  const redeliveryError = await window.evaluate((id) =>
+    window.yap.pasteHistoryEntry(id, 'raw').then(() => null, (error) => error.message), first.id);
+  expect(redeliveryError?.includes('Hol Yap in den Vordergrund'), 'History redelivery rejects a request while the window is hidden', redeliveryError);
+  expect((await readClipboard()) === clipboardBeforeRedelivery, 'the background request leaves the clipboard unchanged');
+
   const uploadsBefore = mock.requests.filter((request) => request.path === '/openai/v1/audio/transcriptions').length;
   since = await statusCount();
   await hotkey('down');
@@ -347,6 +365,65 @@ async function run(context) {
   result = await waitForResult(since);
   const uploadsAfter = mock.requests.filter((request) => request.path === '/openai/v1/audio/transcriptions').length;
   expect(result.phase === 'done' && uploadsAfter === uploadsBefore + 1, 'dictation keeps working with the window closed', result);
+
+  console.log('\nA replacement dictation shortcut is saved only after registration accepts it');
+  await app.evaluate(({ globalShortcut }, file) => {
+    const { readFileSync } = process.getBuiltinModule('node:fs');
+    const register = globalShortcut.register;
+    const keyCodes = globalThis.__yapE2E.keyCodesAtRegistration = [];
+    globalShortcut.register = (accelerator, callback) => {
+      if (accelerator !== 'Control+Alt+1') return register.call(globalShortcut, accelerator, callback);
+      keyCodes.push(JSON.parse(readFileSync(file, 'utf8')).hotkey.keyCode);
+      // Simulate a refusal followed by an accepted registration request.
+      if (keyCodes.length === 1) return false;
+      globalShortcut.register = register;
+      return true;
+    };
+  }, settingsFile);
+
+  const replacement = { ...stored.hotkey, keyCode: 18 };
+  const readStoredHotkey = async () => JSON.parse(await readFile(settingsFile, 'utf8')).hotkey;
+  const refused = await window.evaluate((hotkey) => window.yap.updateSettings({ hotkey }).then(() => false, () => true), replacement);
+  expect(refused, 'Yap reports the rejected registration');
+  expect((await readStoredHotkey()).keyCode === stored.hotkey.keyCode, 'the previous shortcut remains saved after rejection');
+
+  await window.evaluate((hotkey) => window.yap.updateSettings({ hotkey }), replacement);
+  const keyCodes = await app.evaluate(() => globalThis.__yapE2E.keyCodesAtRegistration);
+  expect(keyCodes.length === 2 && keyCodes.every((code) => code === stored.hotkey.keyCode), 'the previous shortcut is still on disk during both registration attempts', keyCodes);
+  expect((await readStoredHotkey()).keyCode === replacement.keyCode, 'the replacement is saved after the request is accepted');
+
+  console.log('\nA settings write failure leaves the displayed shortcut in sync with registration');
+  await app.evaluate(({ globalShortcut }) => {
+    const register = globalShortcut.register;
+    globalShortcut.register = (accelerator, callback) => {
+      if (accelerator !== 'Control+Alt+2') return register.call(globalShortcut, accelerator, callback);
+      globalShortcut.register = register;
+      return true;
+    };
+  });
+  await window.evaluate(() => {
+    window.yap.onStatePatch((patch) => {
+      if (patch.settings) window.__patchedSettings = patch.settings;
+    });
+  });
+
+  const unsavedHotkey = { ...replacement, keyCode: 19 };
+  // Block the temporary write without modifying the saved settings file.
+  const tempFile = `${settingsFile}.${app.process().pid}.tmp`;
+  await mkdir(tempFile);
+  try {
+    const saveError = await window.evaluate((hotkey) =>
+      window.yap.updateSettings({ hotkey, theme: 'dark' }).then(() => null, (error) => error.message), unsavedHotkey);
+    expect(saveError?.includes('Die Einstellungen konnten nicht gespeichert werden'), 'Yap reports the localized save failure', saveError);
+    const patched = await waitFor('the active shortcut in the settings window', () => window.evaluate(() => window.__patchedSettings));
+    expect(patched.hotkey.keyCode === unsavedHotkey.keyCode && patched.theme === stored.theme, 'the window shows the accepted shortcut without applying the unrelated unsaved edit');
+    expect((await readStoredHotkey()).keyCode === replacement.keyCode, 'the settings file still contains the last saved shortcut');
+  } finally {
+    await rmdir(tempFile);
+  }
+
+  await window.evaluate((hotkey) => window.yap.updateSettings({ hotkey }), unsavedHotkey);
+  expect((await readStoredHotkey()).keyCode === unsavedHotkey.keyCode, 'saving the accepted shortcut can be retried');
 }
 
 async function main() {

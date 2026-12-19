@@ -20,6 +20,10 @@ type Step = SetupStep;
 function permissionsReady(state: AppState): boolean {
   const { permissions } = state;
   const micReady = permissions.microphone === 'granted' || permissions.microphone === 'unknown';
+  // Linux has no permission prompts, but the global shortcut can still fail
+  // to register (portal denied, key already taken). Do not call setup done
+  // while the dictation key cannot start a recording.
+  if (state.platform === 'linux') return micReady && permissions.hotkeyActive;
   if (!permissions.nativePermissionsRequired) return micReady;
   return micReady && permissions.accessibility && permissions.hotkeyActive;
 }
@@ -41,6 +45,8 @@ export function SetupWizard({ state, onState }: { state: AppState; onState: (nex
   const next = () => goTo(STEPS[Math.min(STEPS.length - 1, index + 1)]);
   const back = () => goTo(STEPS[Math.max(0, index - 1)]);
   const { busy, error, run } = useAction();
+  const retryHotkey = () =>
+    void run('rebind', async () => onState(await window.yap.rebindHotkey()));
 
   // Leaving early is fine: History lists whatever still needs a fix.
   const leave = (label: string) =>
@@ -66,7 +72,9 @@ export function SetupWizard({ state, onState }: { state: AppState; onState: (nex
           <div className="setup-welcome">
             <LogoImage className="welcome-logo" size={88} />
             <h1 className="setup-title">{t.setup.welcomeTitle}</h1>
-            <p className="setup-lead">{t.setup.welcomeLead}</p>
+            <p className="setup-lead">
+              {state.platform === 'linux' ? t.setup.welcomeLeadLinux : t.setup.welcomeLead}
+            </p>
             <Button variant="primary" size="lg" onClick={next}>
               {t.setup.start} <Icon name="arrowRight" size={16} />
             </Button>
@@ -113,7 +121,9 @@ export function SetupWizard({ state, onState }: { state: AppState; onState: (nex
         {step === 'permissions' && (
           <div className="setup-body">
             <h1 className="setup-title">{t.setup.permissionsTitle}</h1>
-            <p className="setup-lead">{t.setup.permissionsLead}</p>
+            <p className="setup-lead">
+              {state.platform === 'linux' ? t.setup.permissionsLeadLinux : t.setup.permissionsLead}
+            </p>
             <PermissionList state={state} onState={onState} />
             {state.permissions.nativePermissionsRequired && <p className="setup-hint">{t.setup.reopenHint}</p>}
             <SetupNav onBack={back}>
@@ -132,9 +142,40 @@ export function SetupWizard({ state, onState }: { state: AppState; onState: (nex
         {step === 'shortcut' && (
           <div className="setup-body">
             <h1 className="setup-title">{t.setup.shortcutTitle}</h1>
-            <p className="setup-lead">{t.setup.shortcutLead}</p>
+            <p className="setup-lead">{state.platform === 'linux' ? t.setup.shortcutLeadLinux : t.setup.shortcutLead}</p>
             <HotkeySettings state={state} onSave={(hotkey) => void run('hotkey', async () => onState(await window.yap.updateSettings({ hotkey })))} />
-            <HotkeyTester state={state} />
+            {error && <Notice tone="danger">{error}</Notice>}
+            {state.platform === 'linux' && state.permissions.hotkeyActive && !state.permissions.hotkeyVerified ? (
+              <Notice
+                tone="warning"
+                action={
+                  <Button size="sm" busy={busy === 'rebind'} onClick={retryHotkey}>
+                    {busy === 'rebind' ? t.permissions.rebinding : t.permissions.rebind}
+                  </Button>
+                }
+              >
+                {state.permissions.hotkeyError === 'unverified'
+                  ? t.hotkey.errors.unverified
+                  : t.permissions.listenerUnverified(hotkeyLabel(state.settings.hotkey, t.keys))}
+              </Notice>
+            ) : !state.permissions.hotkeyActive && (
+              <Notice
+                tone="warning"
+                action={
+                  state.platform === 'linux' ? (
+                    <Button size="sm" busy={busy === 'rebind'} onClick={retryHotkey}>
+                      {busy === 'rebind' ? t.permissions.rebinding : t.permissions.rebind}
+                    </Button>
+                  ) : undefined
+                }
+              >
+                {t.hotkey.errors[state.permissions.hotkeyError ?? 'listener-failed']}
+              </Notice>
+            )}
+            <HotkeyTester
+              key={`${state.settings.hotkey.keyCode}:${state.settings.hotkey.modifiers}`}
+              state={state}
+            />
             <SetupNav onBack={back}>
               <Button variant="primary" onClick={next}>
                 {t.common.continue}

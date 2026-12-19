@@ -40,6 +40,7 @@ export interface IpcController {
   requestPermission(kind: PermissionKind): Promise<AppState>;
   openPermissionSettings(kind: PermissionKind): Promise<void>;
   repairPermissions(): Promise<AppState>;
+  rebindHotkey(): Promise<AppState>;
   refreshPermissions(): Promise<AppState>;
   openKeyboardSettings(): Promise<void>;
   chooseStorage(): Promise<AppState>;
@@ -86,7 +87,8 @@ export function registerIpcHandlers(controller: IpcController): void {
     return controller.installUpdate();
   });
 
-  handle('settings:update', (_event, updates: unknown) => {
+  handle('settings:update', (event, updates: unknown) => {
+    if (!controller.isMainWindow(event.sender)) throw new Error('Settings can only be updated from the main window.');
     if (!updates || typeof updates !== 'object') throw new Error('Expected a settings object.');
     return controller.updateSettings(updates as UpdateSettingsInput);
   });
@@ -121,6 +123,10 @@ export function registerIpcHandlers(controller: IpcController): void {
     controller.openPermissionSettings(requirePermissionKind(kind)),
   );
   handle('permissions:repair', () => controller.repairPermissions());
+  handle('permissions:rebindHotkey', (event) => {
+    if (!controller.isMainWindow(event.sender)) throw new Error('The shortcut retry is only available in the main window.');
+    return controller.rebindHotkey();
+  });
   handle('permissions:refresh', () => controller.refreshPermissions());
   handle('system:openKeyboardSettings', () => controller.openKeyboardSettings());
 
@@ -174,7 +180,8 @@ export function registerIpcHandlers(controller: IpcController): void {
     return appRules;
   });
 
-  handle('history:remove', async (_event, id: unknown) => {
+  handle('history:remove', async (event, id: unknown) => {
+    if (!controller.isMainWindow(event.sender)) throw new Error('History can only be changed from the main window.');
     const entryId = requireString(id, 'the entry');
     const target = (await loadHistory()).find((entry) => entry.id === entryId);
     if (target?.audioFilename) {
@@ -184,7 +191,8 @@ export function registerIpcHandlers(controller: IpcController): void {
     controller.patch({ history });
     return history;
   });
-  handle('history:clear', async () => {
+  handle('history:clear', async (event) => {
+    if (!controller.isMainWindow(event.sender)) throw new Error('History can only be changed from the main window.');
     for (const entry of await loadHistory()) {
       if (entry.audioFilename) {
         await deleteAudioRecording(controller.getSettings(), entry.audioFilename).catch(() => undefined);
@@ -200,11 +208,13 @@ export function registerIpcHandlers(controller: IpcController): void {
     if (!target?.audioFilename) throw new Error(t().status.noAudioFile);
     shell.showItemInFolder(resolveAudioPath(controller.getSettings(), target.audioFilename));
   });
-  handle('history:paste', async (_event, id: unknown, version: unknown) => {
+  handle('history:paste', async (event, id: unknown, version: unknown) => {
+    if (!controller.isMainWindow(event.sender)) throw new Error('History redelivery is only available in the main window.');
     if (version !== 'final' && version !== 'raw') throw new Error('Invalid text version.');
     await controller.pasteHistoryEntry(requireString(id, 'the entry'), version);
   });
-  handle('history:retranscribe', async (_event, id: unknown, mode: unknown) => {
+  handle('history:retranscribe', async (event, id: unknown, mode: unknown) => {
+    if (!controller.isMainWindow(event.sender)) throw new Error('History can only be changed from the main window.');
     if (mode !== 'transcribe-only' && mode !== 'transcribe-and-stylize') {
       throw new Error('Invalid retranscription mode.');
     }

@@ -71,7 +71,9 @@ function StatusHead({ state, navigate }: { state: AppState; navigate: (page: Pag
           </Button>
         </div>
       )}
-      <p className="status-sub">{rich(t.home.holdHint, { key: <HotkeyCap state={state} /> })}</p>
+      <p className="status-sub">
+        {rich(state.platform === 'linux' ? t.home.holdHintLinux : t.home.holdHint, { key: <HotkeyCap state={state} /> })}
+      </p>
       {idle && issues.length > 1 && (
         <button type="button" className="inline-link issue-toggle" aria-expanded={showIssues} onClick={() => setShowIssues((open) => !open)}>
           {showIssues ? t.home.hideIssues : t.home.showIssues} <Icon name={showIssues ? 'chevronDown' : 'chevronRight'} size={13} />
@@ -156,21 +158,29 @@ function LastDictation({ state, entry }: { state: AppState; entry: HistoryEntry 
                 size="sm"
                 icon={copied ? 'check' : 'copy'}
                 variant="secondary"
-                title={copyLast ? t.copyLast.fromAnywhere(copyLast) : undefined}
+                title={
+                  copyLast
+                    ? state.platform === 'linux'
+                      ? t.copyLast.fromAnywhereLinux(copyLast)
+                      : t.copyLast.fromAnywhere(copyLast)
+                    : undefined
+                }
                 onClick={copy}
               >
                 {copied ? t.common.copied : t.common.copy}
               </Button>
-              <Button
-                size="sm"
-                icon="paste"
-                variant="primary"
-                busy={busy === 'paste'}
-                title={t.home.pasteAgainHint}
-                onClick={() => void run('paste', () => window.yap.pasteHistoryEntry(entry.id, version === 'raw' && polished ? 'raw' : 'final'))}
-              >
-                {t.home.pasteAgain}
-              </Button>
+              {state.platform !== 'linux' && (
+                <Button
+                  size="sm"
+                  icon="paste"
+                  variant="primary"
+                  busy={busy === 'paste'}
+                  title={t.home.pasteAgainHint}
+                  onClick={() => void run('paste', () => window.yap.pasteHistoryEntry(entry.id, version === 'raw' && polished ? 'raw' : 'final'))}
+                >
+                  {t.home.pasteAgain}
+                </Button>
+              )}
             </>
           ) : (
             <Button

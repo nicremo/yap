@@ -49,25 +49,39 @@ export async function loadHistory(): Promise<HistoryEntry[]> {
   return entries;
 }
 
+/** Returns the current in-memory collection without yielding; call after History has been loaded. */
+export function getHistorySnapshot(): HistoryEntry[] {
+  return entries ?? [];
+}
+
+function writeHistory(snapshot: HistoryEntry[]): Promise<void> {
+  // Later background writes also need syncing to preserve acknowledged dictations.
+  return writeJsonFile(getHistoryPath(), snapshot, false, { durable: process.platform === 'linux' });
+}
+
 function scheduleSave(): void {
   if (saveTimer) {
     clearTimeout(saveTimer);
   }
   saveTimer = setTimeout(() => {
     saveTimer = null;
-    void writeJsonFile(getHistoryPath(), entries ?? [], false).catch((error) => {
+    void writeHistory(getHistorySnapshot()).catch((error) => {
       console.warn('[yap] history could not be saved:', error instanceof Error ? error.message : error);
     });
   }, SAVE_DELAY_MS);
 }
 
-/** Writes pending changes immediately. Called on quit. */
-export async function flushHistory(): Promise<void> {
+/** Writes History immediately and returns the snapshot that was written. */
+export async function flushHistory(): Promise<HistoryEntry[]> {
   if (saveTimer) {
     clearTimeout(saveTimer);
     saveTimer = null;
-    await writeJsonFile(getHistoryPath(), entries ?? [], false);
   }
+  // Never create an empty file if History has not been loaded yet.
+  const snapshot = entries;
+  if (!snapshot) return [];
+  await writeHistory(snapshot);
+  return snapshot;
 }
 
 function commit(next: HistoryEntry[]): HistoryEntry[] {

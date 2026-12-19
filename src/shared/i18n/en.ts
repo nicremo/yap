@@ -31,6 +31,7 @@ export const en = {
     replace: 'Replace',
     active: 'Active',
     inactive: 'Inactive',
+    unverified: 'Unverified',
     groqCloud: 'Groq cloud',
     onThisMac: 'On this Mac',
     onThisPC: 'On this PC',
@@ -70,6 +71,8 @@ export const en = {
     transcribing: 'Transcribing…',
     /** {key} is the dictation key as a keycap. */
     holdHint: 'Hold {key}. Speak. Release. Double-tap for hands-free.',
+    holdHintLinux:
+      'Press {key} to start, press it again to stop. The text is saved in History; with Keep on clipboard on, it also goes to your clipboard while Yap is in front.',
     showIssues: 'Show what',
     hideIssues: 'Hide',
     issueCount: (count: number) => {
@@ -102,6 +105,7 @@ export const en = {
     title: 'History',
     lead: 'Every dictation, newest first. Recordings are kept for seven days, so you can transcribe them again.',
     empty: (key: string) => `Nothing here yet. Hold ${key} and say something.`,
+    emptyLinux: (key: string) => `Nothing here yet. Press ${key} to start, press it again to stop.`,
     allLabel: 'All dictations',
     searchPlaceholder: 'Search text or app',
     searchLabel: 'Search the history',
@@ -205,6 +209,8 @@ export const en = {
       'When you finish a dictation, Yap checks which app has the focus. If that app has a rule, its writing style and polish replace the settings above for that dictation.',
     description:
       'Different apps want different writing: exact words in a terminal, careful prose in mail. A rule gives one app its own style and polish.',
+    linuxNotice:
+      'On Linux, Yap cannot see which app has focus. App rules are kept but stay inactive; dictations use the settings above.',
     explainer: [
       'A rule applies to the app you are in when you let go of the key, wherever the dictation started.',
       'Off in a rule leaves that app unpolished. Off at the top of this page turns polishing off everywhere, rules included.',
@@ -305,6 +311,7 @@ export const en = {
 
   settings: {
     title: 'Settings',
+    saveFailed: 'The settings could not be saved. If you restart Yap before saving again, the last saved settings will be used.',
     appearance: 'Appearance',
     theme: 'Theme',
     themeHint: 'System follows the light or dark mode of your computer.',
@@ -319,6 +326,9 @@ export const en = {
     keepOnClipboardOn: 'Every dictation stays on the clipboard and shows up in clipboard managers.',
     keepOnClipboardOff:
       'Off: Yap pastes, then puts back what you had copied. Clipboard managers do not record the dictation.',
+    keepOnClipboardLinuxOn:
+      'On: Yap copies every dictation while Yap is in front. In the background, the text is only saved in History.',
+    keepOnClipboardLinuxOff: 'Off: Yap only saves dictations in History.',
     copyOnly: 'Copies every dictation to the clipboard.',
     showPill: 'Show the dictation pill',
     showPillHint: 'A small indicator at the bottom of the screen while you dictate.',
@@ -352,6 +362,8 @@ export const en = {
     cancel: 'Cancel setup',
     welcomeTitle: 'Welcome to Yap',
     welcomeLead: 'Hold a key, speak, release. Your words appear wherever you are typing, with optional text cleanup.',
+    welcomeLeadLinux:
+      'Press a key to start, press it again to stop. Your words are saved in History; with Keep on clipboard on, they also land on the clipboard while Yap is in front, ready to paste wherever you are typing, with optional text cleanup.',
     start: 'Set up Yap',
     engineTitle: 'How should Yap transcribe?',
     engineLead: 'You can switch any time under Engine.',
@@ -370,11 +382,15 @@ export const en = {
     localLead: 'The model is downloaded once and then runs entirely on this computer.',
     permissionsTitle: 'Allow access',
     permissionsLead: 'Yap needs to hear you and to paste into other apps. Each switch updates here live.',
+    permissionsLeadLinux:
+      'Yap needs to hear you. On Linux the text is saved in History instead of being pasted into other apps; with Keep on clipboard on, it also goes to the clipboard while Yap is in front. GNOME asks once to allow the dictation shortcut.',
     reopenHint:
       'After you allow Input Monitoring, macOS may offer to quit and reopen Yap. Later is enough: Yap picks up the permission without a restart.',
     skip: 'Skip for now',
     shortcutTitle: 'Pick your key',
     shortcutLead: 'Hold it while you talk. Tap it twice to dictate hands-free, tap once more to finish.',
+    shortcutLeadLinux:
+      'Press it to start, press it again to stop. GNOME asks once whether Yap may use the shortcut. Your words are saved in History and, with Keep on clipboard on, also on the clipboard while Yap is in front for pasting into any app.',
     tryTitle: 'Try it',
     finish: 'Start using Yap',
     testerInactive: 'The shortcut listener is not running yet. Check the access step.',
@@ -385,12 +401,14 @@ export const en = {
   tryIt: {
     /** {key} is the dictation key as a keycap. */
     hint: 'Click into the box, hold {key}, say a sentence and let go.',
+    hintLinux:
+      'Click into the box, press {key}, say a sentence and press {key} again. With Keep on clipboard on, the text also goes to your clipboard while Yap is in front; paste it into the box or any app with Ctrl+V. With it off, copy the text from History instead.',
     placeholder: 'Your words land here…',
   },
 
   permissions: {
     microphone: 'Microphone',
-    microphoneHint: 'Records your voice while the shortcut is held.',
+    microphoneHint: 'Records your voice while a dictation is running.',
     accessibility: 'Accessibility',
     accessibilityHint: 'Pastes the text into the app you are typing in and watches the shortcut.',
     inputMonitoring: 'Input Monitoring',
@@ -399,7 +417,18 @@ export const en = {
     inputMonitoringGranted: 'Lets Yap watch the shortcut passively.',
     listener: 'Shortcut listener',
     listenerReacting: (key: string) => `Reacting to ${key}.`,
+    listenerUnverified: (key: string) => `Press ${key} once to confirm the shortcut. If nothing happens, retry.`,
     listenerWaiting: 'Waiting for permissions.',
+    rebind: 'Retry shortcut',
+    rebinding: 'Retrying…',
+    restartTitle: 'Restart Yap?',
+    restartBody:
+      'Your system only asks for the shortcut once per app start. Restart Yap to request it again.',
+    restartConfirm: 'Restart',
+    restartCancel: 'Not now',
+    restartBusy: 'Finish the current dictation before restarting Yap.',
+    replacementFailed: (key: string, reason: string, active: boolean) =>
+      active ? `${reason} ${key} remains active.` : `${reason} ${key} is not active.`,
     hint: 'macOS opens System Settings. Switch Yap on in the list, the status here updates by itself.',
     repairHint: 'Switched on already and still missing? An update can leave an outdated entry behind.',
     repair: 'Repair permissions',
@@ -410,7 +439,15 @@ export const en = {
     dictationKey: 'Dictation key',
     recordingHint: 'Press the key or combination. Escape cancels.',
     idleHint: 'Hold it to talk, double tap for hands-free.',
+    idleHintLinux:
+      'Press it to start recording, press it again to stop. The text is saved in History; with Keep on clipboard on, it is also copied while Yap is in front.',
     pressKey: 'Press a key…',
+    needsCombination:
+      'A global shortcut needs a regular key. Hold Ctrl, Alt or Shift and press a key.',
+    tooTight:
+      'Use at least two of Ctrl, Alt, Shift, Win, one of them Ctrl or Win, or a function key.',
+    copyLastConflict:
+      'The copy-last dictation shortcut already uses this combination. Pick another or change that shortcut first.',
     useFn: 'Use the fn key',
     useFnHint: 'Hold fn (🌐) to dictate. Works on every Mac keyboard.',
     keyboardSettings: 'Keyboard Settings',
@@ -432,8 +469,10 @@ export const en = {
       'helper-crashing': 'The native helper keeps stopping. Quit and reopen Yap.',
       reconnecting: 'Reconnecting the keyboard listener…',
       'fn-unsupported': 'The fn key is not available on Windows. Choose a different dictation key.',
-      'key-unsupported': 'This key cannot be the dictation key on Windows. Choose a different one.',
+      'key-unsupported': 'This key cannot be the dictation key. Choose a different one.',
       'listener-failed': 'The shortcut listener could not start.',
+      unverified:
+        'The shortcut has not reacted yet. Press it once; if nothing happens, retry the shortcut or choose another key.',
       stopped: 'The shortcut listener stopped.',
       unsupported: 'There is no global shortcut support on this system.',
     } satisfies Record<HotkeyErrorCode, string>,
@@ -465,6 +504,8 @@ export const en = {
   copyLast: {
     title: 'Copy last dictation',
     hint: 'A shortcut that puts your most recent dictation on the clipboard, from any app.',
+    hintLinux:
+      'A shortcut that puts your most recent dictation on the clipboard. On Linux, bring Yap forward so it can write the clipboard.',
     set: 'Set shortcut',
     recording: 'Press the keys…',
     recordingHint: 'Press the whole combination at once. Escape cancels.',
@@ -473,8 +514,10 @@ export const en = {
         ? 'Use at least two of ⌃ ⌥ ⇧ ⌘, one of them ⌃ or ⌘, or a function key.'
         : 'Use at least two of Ctrl, Alt, Shift, Win, one of them Ctrl or Win, or a function key.',
     taken: 'Another app already uses this shortcut. Pick a different one.',
+    sameAsHotkey: 'Your dictation key already uses this combination. Pick another one.',
     remove: 'Remove the shortcut',
     fromAnywhere: (shortcut: string) => `${shortcut} copies it from any app`,
+    fromAnywhereLinux: (shortcut: string) => `${shortcut} copies it while Yap is in front`,
   },
 
   dictionary: {
@@ -502,6 +545,7 @@ export const en = {
     microphone: { title: 'Allow the microphone', detail: 'Yap cannot hear you yet.' },
     accessibility: { title: 'Allow Accessibility', detail: 'Without it Yap can copy, but not paste.' },
     hotkey: { title: 'Start the shortcut listener', detail: 'The shortcut does not react yet.' },
+    hotkeyUnverified: { title: 'Confirm the shortcut', detail: 'Press the dictation key once. If nothing happens, retry.' },
   },
 
   overlay: {
@@ -526,9 +570,11 @@ export const en = {
   status: {
     ready: 'Ready',
     holdToDictate: (key: string) => `Hold ${key} to dictate.`,
+    pressToDictate: (key: string) => `Press ${key} to start recording, press it again to stop.`,
     listening: 'Listening',
     handsfree: 'Hands-free',
     pressToFinish: (key: string) => `Press ${key} to finish.`,
+    pressAgainToFinish: (key: string) => `Press ${key} again to finish.`,
     releaseToFinish: (key: string) => `Release ${key} to finish.`,
     phases: {
       transcribing: 'Transcribing',
@@ -558,8 +604,10 @@ export const en = {
     recordingUnfinished: 'The recording could not be finished. Try again.',
     nothingHeard: 'Nothing heard',
     nothingHeardDetail: 'Nothing was heard. Hold the key a little longer while you speak.',
+    nothingHeardDetailLinux: 'Nothing was heard. Speak a little longer, then press the key again to stop.',
     noSpeech: 'No speech was detected in the recording.',
     dictationFailed: 'Dictation failed',
+    historySaveFailed: 'The dictation could not be saved in History.',
     doneIn: (time: string) => `Done in ${time}.`,
     pasted: 'Pasted',
     copied: 'Copied',
@@ -569,19 +617,24 @@ export const en = {
     inHistory: 'The text is in your history.',
     needsAccessibility: 'Turn on Accessibility for Yap to paste automatically. The text is on your clipboard.',
     pasteFailed: 'Pasting failed, the text is on your clipboard.',
+    pasteUnavailableLinux:
+      'Linux does not let Yap paste into other apps. The text is saved in History; with Keep on clipboard on, it also goes to your clipboard for Ctrl+V while Yap is in front.',
     noTarget: 'No text field was focused, so the text is on your clipboard.',
     pastedAgain: 'Pasted again.',
     lastCopied: 'Your last dictation is on the clipboard.',
+    lastCopiedLinux: 'Your last dictation is in History; while Yap is in front, it is also on the clipboard.',
     nothingToCopy: 'Nothing to copy',
     nothingToCopyDetail: 'There is no dictation with text yet.',
     retranscribed: 'Retranscribed',
     retranscribedDetail: 'Copy the new text from History.',
     retranscriptionFailed: 'Retranscription failed',
     entryGone: 'This history entry no longer exists.',
+    entryChanged: 'This dictation changed in History. Try again.',
     audioExpired: 'The audio of this dictation has expired.',
     audioMissing: 'The audio file is missing on disk.',
     noAudioFile: 'This dictation has no audio file anymore.',
     noTextToPaste: 'This dictation has no text to paste.',
+    historyCopyNeedsFocus: 'Bring Yap to the foreground to copy this dictation.',
     noGroqKey: 'No Groq API key is set. Add one in Engine settings.',
   },
 

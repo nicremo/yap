@@ -25,6 +25,7 @@ export const de: Messages = {
     replace: 'Ersetzen',
     active: 'Aktiv',
     inactive: 'Inaktiv',
+    unverified: 'Unbestätigt',
     groqCloud: 'Groq Cloud',
     onThisMac: 'Auf diesem Mac',
     onThisPC: 'Auf diesem PC',
@@ -63,6 +64,8 @@ export const de: Messages = {
     listeningHandsfree: 'Hört zu, freihändig…',
     transcribing: 'Transkribiert…',
     holdHint: 'Halte {key} gedrückt. Sprich. Lass los. Zweimal tippen für freihändig.',
+    holdHintLinux:
+      'Drück {key} zum Starten, erneut drücken zum Beenden. Der Text wird im Verlauf gespeichert; mit „In der Zwischenablage behalten“ an landet er auch in der Zwischenablage, solange Yap im Vordergrund ist.',
     showIssues: 'Zeigen, was',
     hideIssues: 'Ausblenden',
     issueCount: (count) => {
@@ -96,6 +99,7 @@ export const de: Messages = {
     title: 'Verlauf',
     lead: 'Alle Diktate, die neuesten zuerst. Aufnahmen bleiben sieben Tage gespeichert, damit du sie erneut transkribieren kannst.',
     empty: (key) => `Noch nichts da. Halte ${key} gedrückt und sag etwas.`,
+    emptyLinux: (key) => `Noch nichts da. Drück ${key} zum Starten, drück sie erneut zum Beenden.`,
     allLabel: 'Alle Diktate',
     searchPlaceholder: 'Text oder App suchen',
     searchLabel: 'Verlauf durchsuchen',
@@ -197,6 +201,8 @@ export const de: Messages = {
       'Wenn du ein Diktat beendest, prüft Yap, welche App den Fokus hat. Hat diese App eine Regel, ersetzen ihr Schreibstil und ihr Feinschliff für dieses Diktat die Einstellungen oben.',
     description:
       'Verschiedene Apps brauchen verschiedene Texte: exakte Worte im Terminal, sorgfältige Formulierungen in Mails. Eine Regel gibt einer App ihren eigenen Stil und Feinschliff.',
+    linuxNotice:
+      'Unter Linux erkennt Yap nicht, welche App den Fokus hat. App-Regeln bleiben erhalten, sind aber inaktiv; Diktate nutzen die Einstellungen oben.',
     explainer: [
       'Eine Regel gilt für die App, in der du bist, wenn du die Taste loslässt, egal wo das Diktat angefangen hat.',
       'Aus in einer Regel lässt diese App ohne Feinschliff. Aus oben auf dieser Seite schaltet den Feinschliff überall ab, Regeln eingeschlossen.',
@@ -296,6 +302,7 @@ export const de: Messages = {
 
   settings: {
     title: 'Einstellungen',
+    saveFailed: 'Die Einstellungen konnten nicht gespeichert werden. Startest du Yap vor dem nächsten Speichern neu, gelten wieder die zuletzt gespeicherten Einstellungen.',
     appearance: 'Darstellung',
     theme: 'Erscheinungsbild',
     themeHint: 'System folgt dem hellen oder dunklen Modus deines Computers.',
@@ -310,6 +317,9 @@ export const de: Messages = {
     keepOnClipboardOn: 'Jedes Diktat bleibt in der Zwischenablage und taucht in Clipboard-Managern auf.',
     keepOnClipboardOff:
       'Aus: Yap fügt ein und legt danach zurück, was du kopiert hattest. Clipboard-Manager sehen das Diktat nicht.',
+    keepOnClipboardLinuxOn:
+      'Ein: Yap kopiert jedes Diktat, solange Yap im Vordergrund ist. Im Hintergrund wird der Text nur im Verlauf gespeichert.',
+    keepOnClipboardLinuxOff: 'Aus: Yap speichert Diktate nur im Verlauf.',
     copyOnly: 'Kopiert jedes Diktat in die Zwischenablage.',
     showPill: 'Diktieranzeige einblenden',
     showPillHint: 'Eine kleine Anzeige unten am Bildschirm, während du diktierst.',
@@ -343,6 +353,8 @@ export const de: Messages = {
     welcomeTitle: 'Willkommen bei Yap',
     welcomeLead:
       'Taste halten, sprechen, loslassen. Deine Worte erscheinen dort, wo du gerade schreibst, mit optionaler Textüberarbeitung.',
+    welcomeLeadLinux:
+      'Taste drücken zum Starten, erneut drücken zum Beenden. Deine Worte werden im Verlauf gespeichert; mit „In der Zwischenablage behalten“ an landen sie auch in der Zwischenablage, solange Yap im Vordergrund ist, und können überall eingefügt werden, mit optionaler Textüberarbeitung.',
     start: 'Yap einrichten',
     engineTitle: 'Wie soll Yap transkribieren?',
     engineLead: 'Du kannst das jederzeit unter Engine ändern.',
@@ -360,11 +372,15 @@ export const de: Messages = {
     localLead: 'Das Modell wird einmal heruntergeladen und läuft dann komplett auf diesem Computer.',
     permissionsTitle: 'Zugriff erlauben',
     permissionsLead: 'Yap muss dich hören und in andere Apps einfügen können. Jeder Schalter aktualisiert sich hier live.',
+    permissionsLeadLinux:
+      'Yap muss dich hören. Unter Linux wird der Text im Verlauf gespeichert statt automatisch in andere Apps eingefügt zu werden; mit „In der Zwischenablage behalten“ an landet er auch in der Zwischenablage, solange Yap im Vordergrund ist. GNOME fragt einmal, ob Yap das Diktierkürzel verwenden darf.',
     reopenHint:
       'Nachdem du die Eingabeüberwachung erlaubt hast, bietet macOS vielleicht an, Yap zu beenden und neu zu öffnen. Später reicht: Yap übernimmt die Berechtigung ohne Neustart.',
     skip: 'Vorerst überspringen',
     shortcutTitle: 'Wähl deine Taste',
     shortcutLead: 'Halte sie gedrückt, während du sprichst. Tipp zweimal für freihändiges Diktieren und noch einmal zum Beenden.',
+    shortcutLeadLinux:
+      'Drücken startet, erneut drücken beendet. GNOME fragt einmal, ob Yap die Taste verwenden darf. Deine Worte werden im Verlauf gespeichert; mit „In der Zwischenablage behalten“ an landen sie außerdem in der Zwischenablage, solange Yap im Vordergrund ist, zum Einfügen in jede App.',
     tryTitle: 'Ausprobieren',
     finish: 'Yap verwenden',
     testerInactive: 'Die Tastenerkennung läuft noch nicht. Sieh im Schritt Zugriff nach.',
@@ -374,12 +390,14 @@ export const de: Messages = {
 
   tryIt: {
     hint: 'Klick in das Feld, halte {key} gedrückt, sag einen Satz und lass los.',
+    hintLinux:
+      'Klick in das Feld, drück {key}, sag einen Satz und drück {key} erneut. Mit „In der Zwischenablage behalten“ an landet der Text auch in der Zwischenablage, solange Yap im Vordergrund ist; füg ihn mit Strg+V in das Feld oder eine beliebige App ein. Ist die Option aus, kopier den Text stattdessen aus dem Verlauf.',
     placeholder: 'Hier landen deine Worte…',
   },
 
   permissions: {
     microphone: 'Mikrofon',
-    microphoneHint: 'Nimmt deine Stimme auf, solange du die Taste hältst.',
+    microphoneHint: 'Nimmt deine Stimme auf, solange ein Diktat läuft.',
     accessibility: 'Bedienungshilfen',
     accessibilityHint: 'Fügt den Text in die App ein, in der du schreibst, und erkennt die Taste.',
     inputMonitoring: 'Eingabeüberwachung',
@@ -388,7 +406,18 @@ export const de: Messages = {
     inputMonitoringGranted: 'Damit erkennt Yap die Taste rein passiv.',
     listener: 'Tastenerkennung',
     listenerReacting: (key) => `Reagiert auf ${key}.`,
+    listenerUnverified: (key) => `Drück ${key} einmal, um das Kürzel zu bestätigen. Wenn nichts passiert, versuch es erneut.`,
     listenerWaiting: 'Wartet auf Berechtigungen.',
+    rebind: 'Kürzel erneut versuchen',
+    rebinding: 'Wird erneut versucht…',
+    restartTitle: 'Yap neu starten?',
+    restartBody:
+      'Dein System fragt das Kürzel nur einmal pro App-Start ab. Starte Yap neu, um es erneut anzufordern.',
+    restartConfirm: 'Neu starten',
+    restartCancel: 'Nicht jetzt',
+    restartBusy: 'Schließ das laufende Diktat ab, bevor du Yap neu startest.',
+    replacementFailed: (key: string, reason: string, active: boolean) =>
+      active ? `${reason} ${key} bleibt aktiv.` : `${reason} ${key} ist nicht aktiv.`,
     hint: 'macOS öffnet die Systemeinstellungen. Schalte Yap in der Liste ein, der Status hier aktualisiert sich von selbst.',
     repairHint: 'Schon eingeschaltet und es fehlt trotzdem? Ein Update kann einen veralteten Eintrag hinterlassen.',
     repair: 'Berechtigungen reparieren',
@@ -399,7 +428,15 @@ export const de: Messages = {
     dictationKey: 'Diktiertaste',
     recordingHint: 'Drück die Taste oder Kombination. Escape bricht ab.',
     idleHint: 'Halten zum Sprechen, zweimal tippen für freihändig.',
+    idleHintLinux:
+      'Drücken startet die Aufnahme, erneut drücken beendet sie. Der Text wird im Verlauf gespeichert; mit „In der Zwischenablage behalten“ an wird er auch kopiert, solange Yap im Vordergrund ist.',
     pressKey: 'Taste drücken…',
+    needsCombination:
+      'Ein globales Kürzel braucht eine reguläre Taste. Halte Strg, Alt oder Umschalt und drück eine Taste.',
+    tooTight:
+      'Nimm mindestens zwei von Strg, Alt, Umschalt, Win, darunter Strg oder Win, oder eine F-Taste.',
+    copyLastConflict:
+      'Das Kürzel „Letztes Diktat kopieren“ nutzt diese Kombination schon. Wähl eine andere oder ändere zuerst dieses Kürzel.',
     useFn: 'Die fn-Taste verwenden',
     useFnHint: 'Halte fn (🌐) zum Diktieren. Funktioniert auf jeder Mac-Tastatur.',
     keyboardSettings: 'Tastatureinstellungen',
@@ -419,8 +456,10 @@ export const de: Messages = {
       'helper-crashing': 'Das native Hilfsprogramm stürzt immer wieder ab. Beende Yap und öffne es neu.',
       reconnecting: 'Die Tastenerkennung verbindet sich neu…',
       'fn-unsupported': 'Die fn-Taste gibt es unter Windows nicht. Wähl eine andere Diktiertaste.',
-      'key-unsupported': 'Diese Taste kann unter Windows keine Diktiertaste sein. Wähl eine andere.',
+      'key-unsupported': 'Diese Taste kann keine Diktiertaste sein. Wähl eine andere.',
       'listener-failed': 'Die Tastenerkennung konnte nicht starten.',
+      unverified:
+        'Das Kürzel hat noch nicht reagiert. Drück es einmal; wenn nichts passiert, versuch das Kürzel erneut oder wähl eine andere Taste.',
       stopped: 'Die Tastenerkennung wurde beendet.',
       unsupported: 'Auf diesem System gibt es keine globale Tastenerkennung.',
     },
@@ -450,6 +489,8 @@ export const de: Messages = {
   copyLast: {
     title: 'Letztes Diktat kopieren',
     hint: 'Ein Kürzel, das dein letztes Diktat in die Zwischenablage legt, aus jeder App heraus.',
+    hintLinux:
+      'Ein Kürzel, das dein letztes Diktat in die Zwischenablage legt. Unter Linux muss Yap dafür im Vordergrund sein.',
     set: 'Kürzel festlegen',
     recording: 'Tasten drücken…',
     recordingHint: 'Drück die ganze Kombination auf einmal. Escape bricht ab.',
@@ -458,8 +499,10 @@ export const de: Messages = {
         ? 'Nimm mindestens zwei von ⌃ ⌥ ⇧ ⌘, darunter ⌃ oder ⌘, oder eine F-Taste.'
         : 'Nimm mindestens zwei von Strg, Alt, Umschalt, Win, darunter Strg oder Win, oder eine F-Taste.',
     taken: 'Eine andere App nutzt dieses Kürzel schon. Wähl ein anderes.',
+    sameAsHotkey: 'Deine Diktattaste nutzt diese Kombination schon. Wähl eine andere.',
     remove: 'Kürzel entfernen',
     fromAnywhere: (shortcut) => `${shortcut} kopiert es aus jeder App`,
+    fromAnywhereLinux: (shortcut) => `${shortcut} kopiert es, solange Yap im Vordergrund ist`,
   },
 
   dictionary: {
@@ -487,6 +530,10 @@ export const de: Messages = {
     microphone: { title: 'Erlaube das Mikrofon', detail: 'Yap kann dich noch nicht hören.' },
     accessibility: { title: 'Erlaube die Bedienungshilfen', detail: 'Ohne sie kann Yap kopieren, aber nicht einfügen.' },
     hotkey: { title: 'Starte die Tastenerkennung', detail: 'Die Taste reagiert noch nicht.' },
+    hotkeyUnverified: {
+      title: 'Kürzel bestätigen',
+      detail: 'Drück die Diktiertaste einmal. Wenn nichts passiert, versuch das Kürzel erneut.',
+    },
   },
 
   overlay: {
@@ -509,9 +556,11 @@ export const de: Messages = {
   status: {
     ready: 'Bereit',
     holdToDictate: (key) => `Halte ${key} gedrückt, um zu diktieren.`,
+    pressToDictate: (key) => `Drück ${key} zum Starten, erneut drücken zum Beenden.`,
     listening: 'Hört zu',
     handsfree: 'Freihändig',
     pressToFinish: (key) => `Drück ${key}, um zu beenden.`,
+    pressAgainToFinish: (key) => `Drück ${key} erneut, um zu beenden.`,
     releaseToFinish: (key) => `Lass ${key} los, um zu beenden.`,
     phases: {
       transcribing: 'Transkribiert',
@@ -541,8 +590,10 @@ export const de: Messages = {
     recordingUnfinished: 'Die Aufnahme konnte nicht abgeschlossen werden. Versuch es noch mal.',
     nothingHeard: 'Nichts gehört',
     nothingHeardDetail: 'Es war nichts zu hören. Halte die Taste etwas länger, während du sprichst.',
+    nothingHeardDetailLinux: 'Es war nichts zu hören. Sprich etwas länger und drück die Taste dann erneut zum Beenden.',
     noSpeech: 'In der Aufnahme wurde keine Sprache erkannt.',
     dictationFailed: 'Diktat fehlgeschlagen',
+    historySaveFailed: 'Das Diktat konnte nicht im Verlauf gespeichert werden.',
     doneIn: (time) => `Fertig in ${time}.`,
     pasted: 'Eingefügt',
     copied: 'Kopiert',
@@ -552,19 +603,25 @@ export const de: Messages = {
     inHistory: 'Der Text steht im Verlauf.',
     needsAccessibility: 'Schalte die Bedienungshilfen für Yap ein, damit Yap automatisch einfügt. Der Text liegt in der Zwischenablage.',
     pasteFailed: 'Das Einfügen ist fehlgeschlagen, der Text liegt in der Zwischenablage.',
+    pasteUnavailableLinux:
+      'Unter Linux darf Yap nicht in andere Apps einfügen. Der Text wird im Verlauf gespeichert; mit „In der Zwischenablage behalten“ an landet er auch in der Zwischenablage für Strg+V, solange Yap im Vordergrund ist.',
     noTarget: 'Kein Textfeld hatte den Fokus, deshalb liegt der Text in der Zwischenablage.',
     pastedAgain: 'Erneut eingefügt.',
     lastCopied: 'Dein letztes Diktat liegt in der Zwischenablage.',
+    lastCopiedLinux:
+      'Dein letztes Diktat ist im Verlauf; solange Yap im Vordergrund ist, liegt es auch in der Zwischenablage.',
     nothingToCopy: 'Nichts zum Kopieren',
     nothingToCopyDetail: 'Es gibt noch kein Diktat mit Text.',
     retranscribed: 'Neu transkribiert',
     retranscribedDetail: 'Kopier den neuen Text aus dem Verlauf.',
     retranscriptionFailed: 'Neue Transkription fehlgeschlagen',
     entryGone: 'Diesen Eintrag gibt es im Verlauf nicht mehr.',
+    entryChanged: 'Dieses Diktat wurde im Verlauf geändert. Versuch es erneut.',
     audioExpired: 'Die Aufnahme dieses Diktats ist abgelaufen.',
     audioMissing: 'Die Audiodatei fehlt auf der Festplatte.',
     noAudioFile: 'Zu diesem Diktat gibt es keine Audiodatei mehr.',
     noTextToPaste: 'Dieses Diktat hat keinen Text zum Einfügen.',
+    historyCopyNeedsFocus: 'Hol Yap in den Vordergrund, um dieses Diktat zu kopieren.',
     noGroqKey: 'Es ist kein Groq-API-Key hinterlegt. Füge einen unter Engine hinzu.',
   },
 

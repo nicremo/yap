@@ -21,7 +21,7 @@ import { resolveStyleForApp, loadAppRules } from '../app-rules';
 import { deleteAudioRecording, readAudioRecording, writeAudioRecording } from '../audio-store';
 import { applyCorrections, loadCorrections, loadDictionary } from '../dictionary';
 import { prewarmGroq } from '../groq';
-import { addHistoryEntry, loadHistory, removeHistoryEntry, updateHistoryEntry } from '../history';
+import { addHistoryEntry, flushHistory, getHistorySnapshot, loadHistory, removeHistoryEntry, updateHistoryEntry } from '../history';
 import { currentLocale, t } from '../i18n';
 import type { HotkeySignal, NativeBridge } from '../native';
 import { isGroqKeySet } from '../secrets';
@@ -30,6 +30,8 @@ import { isLikelyHallucination, NothingHeardError, polish, SILENCE_PEAK_RMS, SPE
 
 /** Hard stop for a forgotten hands-free recording. */
 const MAX_RECORDING_MS = 10 * 60 * 1000;
+/** Linux binds the dictation key as a global shortcut: press starts, press stops. */
+const TOGGLE_HOTKEY = process.platform === 'linux';
 /** The recorder answers a stop within a few milliseconds. Anything past this is a dead window. */
 const AUDIO_TIMEOUT_MS = 5_000;
 const MIN_RECORDING_MS = 200;
@@ -118,6 +120,10 @@ export class DictationEngine {
       this.gesture.chord();
       return;
     }
+    if (signal.type === 'toggle') {
+      this.host.notifyHotkey(this.gesture.toggle());
+      return;
+    }
     this.host.notifyHotkey(signal.type === 'down');
     if (signal.type === 'down') {
       this.gesture.keyDown();
@@ -156,6 +162,22 @@ export class DictationEngine {
   /** The current idle text, e.g. after the hotkey changed. */
   refreshStatus(): void {
     this.publishStatus();
+  }
+
+  /**
+   * Ends an active recording before its global shortcut is replaced. The
+   * audio still goes through the normal transcription and delivery path, so
+   * changing the shortcut never strands a running session without a stop key.
+   */
+  stopForHotkeyChange(): void {
+    this.gesture.resetForReplacement();
+    if (!this.session) return;
+    void this.stopSession();
+  }
+
+  /** True while recording or while a dictation is still being processed. */
+  hasActiveWork(): boolean {
+    return this.session !== null || this.jobs.length > 0;
   }
 
   private onGesture(action: GestureAction): void {
@@ -437,20 +459,31 @@ export class DictationEngine {
     });
 
     await persisted;
-    await this.updateEntry(historyId, {
-      rawText,
-      finalText: polished.text,
-      transcriptionSource: outcome.source,
-      styleMode: style.styleMode,
-      enhancementLevel: style.enhancementLevel,
-      appName: focus?.appName,
-      appBundleId: focus?.bundleIdentifier,
-      status: 'success',
-      errorMessage: polished.notice,
-      latencyMs: metrics.totalMs,
-      rewriteModel: polished.model,
-      appRule: style.matchedApp,
-    });
+    const waitForSave = delivery === 'saved' && this.bridge.kind === 'linux';
+    const historyUpdate = await this.updateEntry(
+      historyId,
+      {
+        rawText,
+        finalText: polished.text,
+        transcriptionSource: outcome.source,
+        styleMode: style.styleMode,
+        enhancementLevel: style.enhancementLevel,
+        appName: focus?.appName,
+        appBundleId: focus?.bundleIdentifier,
+        status: 'success',
+        errorMessage: polished.notice,
+        latencyMs: metrics.totalMs,
+        rewriteModel: polished.model,
+        appRule: style.matchedApp,
+      },
+      waitForSave,
+    );
+    if (waitForSave && historyUpdate !== 'updated') {
+      const { status } = t();
+      if (historyUpdate === 'missing') throw new Error(status.entryGone);
+      if (historyUpdate === 'changed') throw new Error(status.entryChanged);
+      throw new Error(status.historySaveFailed);
+    }
 
     this.showResult(this.describeDelivery(delivery, polished.text, metrics, polished.notice));
   }
@@ -469,13 +502,33 @@ export class DictationEngine {
       case 'needs-accessibility':
         return { ...base, title: status.copiedInstead, detail: status.needsAccessibility };
       case 'paste-failed':
-        return { ...base, title: status.copiedInstead, detail: status.pasteFailed };
+        return {
+          ...base,
+          title: status.copiedInstead,
+          detail: TOGGLE_HOTKEY ? status.pasteUnavailableLinux : status.pasteFailed,
+        };
       case 'no-target':
         return { ...base, title: status.copied, detail: status.noTarget };
     }
   }
 
   private async deliver(text: string, settings: AppSettings): Promise<Delivery> {
+    if (this.bridge.kind === 'linux') {
+      // Linux cannot paste into other apps, and a Wayland clipboard write is
+      // only reliable while a Yap window has focus. In the background the
+      // text stays in History instead of claiming it was copied. Read the
+      // switch now, so turning it off during processing also stops this write.
+      if (this.host.getSettings().copyToClipboard) {
+        const ownTextField = await this.host.ownTextFieldFocused().catch(() => null);
+        // The preference may be turned off while the probe is pending.
+        if (ownTextField !== null && this.host.getSettings().copyToClipboard) {
+          clipboard.writeText(text);
+          return 'copied';
+        }
+      }
+      return 'saved';
+    }
+
     if (settings.autoPaste) {
       // Cmd+V goes to whatever has focus right now. A Yap window in front
       // only takes the text into a focused text field.
@@ -512,9 +565,23 @@ export class DictationEngine {
    * Yap window out of the way first, so the app behind it is the target.
    */
   async pasteAgain(text: string): Promise<void> {
+    const { status } = t();
+    if (this.bridge.kind === 'linux') {
+      // Linux cannot deliver a paste, so an explicit History redelivery copies
+      // the chosen text while Yap is still in front, independent of the
+      // automatic Keep on clipboard preference.
+      clipboard.writeText(text);
+      this.showResult({
+        phase: 'done',
+        title: status.copied,
+        detail: status.onClipboard,
+        preview: text,
+        delivery: 'copied',
+      });
+      return;
+    }
     const settings = this.host.getSettings();
     const delivery = await this.deliver(text, { ...settings, autoPaste: true });
-    const { status } = t();
     const titles: Record<Delivery, string> = {
       pasted: status.pasted,
       copied: status.copied,
@@ -523,29 +590,86 @@ export class DictationEngine {
       'paste-failed': status.copiedInstead,
       'no-target': status.copied,
     };
+    const details: Record<Delivery, string> = {
+      pasted: status.pastedAgain,
+      copied: status.onClipboard,
+      saved: status.inHistory,
+      'needs-accessibility': status.needsAccessibility,
+      'paste-failed': status.pasteFailed,
+      'no-target': status.noTarget,
+    };
     this.showResult({
       phase: 'done',
       title: titles[delivery],
-      detail: delivery === 'pasted' ? status.pastedAgain : status.onClipboard,
+      detail: details[delivery],
       preview: text,
       delivery,
     });
   }
 
   /**
-   * The copy-last shortcut: the newest dictation that has text goes on the
-   * clipboard, whatever is running. One still being transcribed has no text
-   * yet, so the one before it is the last.
+   * Copy the newest completed dictation, or confirm it is saved in History
+   * when a background clipboard write is unavailable on Linux.
    */
-  async copyLastDictation(): Promise<void> {
+  async copyLastDictation(isCurrent: () => boolean = () => true): Promise<void> {
     const { status } = t();
     const entry = (await loadHistory()).find((candidate) => candidate.status === 'success' && candidate.finalText);
+    if (!isCurrent()) return;
     if (!entry) {
       this.showResult({ phase: 'error', title: status.nothingToCopy, detail: status.nothingToCopyDetail });
       return;
     }
+    if (this.bridge.kind === 'linux') {
+      const ownTextField = await this.host.ownTextFieldFocused().catch(() => null);
+      if (!isCurrent()) return;
+      let history = getHistorySnapshot();
+      let selected = history.find((candidate) => candidate.id === entry.id);
+      if (ownTextField === null && selected === entry) {
+        try {
+          await flushHistory();
+        } catch (error) {
+          console.warn('[yap] history could not be saved:', errorMessage(error));
+          if (isCurrent()) {
+            this.showResult({ phase: 'error', title: status.dictationFailed, detail: status.historySaveFailed });
+          }
+          return;
+        }
+        if (!isCurrent()) return;
+        history = getHistorySnapshot();
+        selected = history.find((candidate) => candidate.id === entry.id);
+      }
+
+      // History entries are replaced, not mutated. A matching ID alone could
+      // be a newer transcription that this invocation did not select.
+      if (selected !== entry) {
+        this.showResult({
+          phase: 'error',
+          title: status.nothingToCopy,
+          detail: selected ? status.entryChanged : status.entryGone,
+        });
+        return;
+      }
+      if (ownTextField === null) {
+        this.host.broadcastHistory(history);
+        this.showResult({
+          phase: 'done',
+          title: status.saved,
+          detail: status.lastCopiedLinux,
+          preview: selected.finalText,
+          delivery: 'saved',
+        });
+        return;
+      }
+    }
+
     clipboard.writeText(entry.finalText);
-    this.showResult({ phase: 'done', title: status.copied, detail: status.lastCopied, preview: entry.finalText, delivery: 'copied' });
+    this.showResult({
+      phase: 'done',
+      title: status.copied,
+      detail: status.lastCopied,
+      preview: entry.finalText,
+      delivery: 'copied',
+    });
   }
 
   /* ── History ───────────────────────────────────────────────────────── */
@@ -583,12 +707,33 @@ export class DictationEngine {
     }
   }
 
-  private async updateEntry(id: string, patch: Parameters<typeof updateHistoryEntry>[1]): Promise<void> {
+  private async updateEntry(
+    id: string,
+    patch: Parameters<typeof updateHistoryEntry>[1],
+    waitForSave = false,
+  ): Promise<'updated' | 'missing' | 'changed' | 'failed'> {
     try {
-      const { entries } = await updateHistoryEntry(id, patch);
-      this.host.broadcastHistory(entries);
+      const { entry, entries } = await updateHistoryEntry(id, patch);
+      if (!entry) return 'missing';
+
+      let history = entries;
+      if (waitForSave) {
+        const saved = await flushHistory().catch((error: unknown) => {
+          // Keep the in-memory transcript available for manual recovery.
+          this.host.broadcastHistory(getHistorySnapshot());
+          throw error;
+        });
+        // Verify the exact entry both on disk and in the current History.
+        history = getHistorySnapshot();
+        const current = history.find((candidate) => candidate.id === id);
+        if (!current) return 'missing';
+        if (current !== entry || !saved.includes(entry)) return 'changed';
+      }
+      this.host.broadcastHistory(history);
+      return 'updated';
     } catch (error) {
       console.warn('[yap] history entry could not be updated:', errorMessage(error));
+      return 'failed';
     }
   }
 
@@ -602,18 +747,20 @@ export class DictationEngine {
 
   async retranscribe(id: string, mode: RetranscribeMode): Promise<HistoryEntry[]> {
     const settings = this.host.getSettings();
-    const entry = (await loadHistory()).find((candidate) => candidate.id === id);
-    if (!entry) throw new Error(t().status.entryGone);
-    if (!entry.audioFilename) throw new Error(t().status.audioExpired);
-
-    const wav = await readAudioRecording(settings, entry.audioFilename).catch(() => null);
-    if (!wav) throw new Error(t().status.audioMissing);
-
+    // The restart guard must see the job during History and audio loading too.
     const job: Job = { phase: 'transcribing', retranscribing: true };
     this.jobs.push(job);
-    this.publishStatus();
 
+    let wav: Buffer | null = null;
     try {
+      this.publishStatus();
+      const entry = (await loadHistory()).find((candidate) => candidate.id === id);
+      if (!entry) throw new Error(t().status.entryGone);
+      if (!entry.audioFilename) throw new Error(t().status.audioExpired);
+
+      wav = await readAudioRecording(settings, entry.audioFilename).catch(() => null);
+      if (!wav) throw new Error(t().status.audioMissing);
+
       const [dictionary, corrections] = await Promise.all([loadDictionary(), loadCorrections()]);
       const outcome = await transcribe(settings, { wav: new Uint8Array(wav), opus: null }, dictionary, corrections);
       const rawText = outcome.text.trim();
@@ -658,6 +805,8 @@ export class DictationEngine {
       });
       return loadHistory();
     } catch (error) {
+      // Preparation errors leave the previous transcript intact.
+      if (!wav) throw error;
       await this.updateEntry(id, { status: 'transcription-failed', errorMessage: errorMessage(error) });
       this.showResult({ phase: 'error', title: t().status.retranscriptionFailed, detail: errorMessage(error) });
       throw error;
@@ -678,7 +827,11 @@ export class DictationEngine {
       this.host.setStatus({
         phase: 'listening',
         title: handsfree ? status.handsfree : status.listening,
-        detail: handsfree ? status.pressToFinish(label) : status.releaseToFinish(label),
+        detail: TOGGLE_HOTKEY
+          ? status.pressAgainToFinish(label)
+          : handsfree
+            ? status.pressToFinish(label)
+            : status.releaseToFinish(label),
         handsfree,
       });
       return;
@@ -695,7 +848,13 @@ export class DictationEngine {
       return;
     }
 
-    this.host.setStatus(this.lastResult ?? { phase: 'idle', title: status.ready, detail: status.holdToDictate(label) });
+    this.host.setStatus(
+      this.lastResult ?? {
+        phase: 'idle',
+        title: status.ready,
+        detail: TOGGLE_HOTKEY ? status.pressToDictate(label) : status.holdToDictate(label),
+      },
+    );
   }
 
   private showResult(status: AppStatus): void {
