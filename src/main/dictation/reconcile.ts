@@ -176,14 +176,35 @@ function judgeRepair(repaired: Token[], words: Token[], level: EnhancementLevel,
   const mine = repaired.map((token) => token.key).join('');
   const heard = words.map((token) => token.key).join('');
   if (/\d/.test(mine + heard)) return level === 'none' || level === 'soft' ? 'replace' : 'conflict';
-  if (mine && heard && distance(mine, heard) <= Math.ceil(Math.max(mine.length, heard.length) * 0.25)) {
+  // Word by word only: in a longer stretch, one wrong short word hardly counts.
+  const single = repaired.length === 1 && words.length === 1 && Math.min(mine.length, heard.length) >= 5;
+  const apart = mine && heard ? distance(mine, heard) / Math.max(mine.length, heard.length) : 1;
+  if (single && apart <= 0.25) {
     if (terms.some((term) => term.split(/\s+/).map(canonical).join('') === mine)) return 'keep';
     // Capitalised could be a name, and names are not for guessing.
     const name = [...repaired, ...words].some((token) => /^\P{L}*\p{Lu}/u.test(token.raw));
     return name ? 'conflict' : 'keep';
   }
+  // Alike, but not enough to call it the same word.
+  if (apart <= 0.45) return 'conflict';
   // From medium up the model rephrases freely, and the words around the spot may depend on its version.
   return level === 'none' || level === 'soft' ? 'replace' : 'conflict';
+}
+
+/** "hab" and "habe", "flieg" and "fliege": the same word, and the draft already has the written form. */
+function sameVerb(drafted: string, final: string): boolean {
+  return drafted === `${final}e` && final.length >= 3;
+}
+
+/**
+ * The model reworded something else in the sentence of a misheard word, maybe
+ * because of it: heard "um eine Rechnung bitten", said "eine Rechnung
+ * bezahlen". Swapping only the word would leave the "um" behind.
+ */
+function touchesSentence(d: Token[], rewrite: Change, start: number, end: number): boolean {
+  if (rewrite.aStart >= start && rewrite.aEnd <= end) return false;
+  const [from, to] = rewrite.aEnd <= start ? [rewrite.aEnd, start] : [end, rewrite.aStart];
+  return !d.slice(Math.max(0, from - (rewrite.aEnd > rewrite.aStart ? 1 : 0)), to).some((token) => SENTENCE_END.test(token.raw));
 }
 
 /* Words that polishing removes or acts on. If one is new in the final text, the model has to see it. */
@@ -262,7 +283,9 @@ export function reconcile({ draft, polished, final, level, terms }: ReconcileInp
   const toFinal = align(d, f);
   const edits = changes(d, f, toFinal);
   const finalAt = new Map(toFinal);
-  const polishedAt = new Map(align(d, p));
+  const toPolished = align(d, p);
+  const polishedAt = new Map(toPolished);
+  const rewrites = changes(d, p, toPolished);
   adoptAcronyms(p, f, polishedAt, finalAt);
   if (level === 'none' || level === 'soft') adoptSentenceEnds(d, p, f, polishedAt, finalAt);
   if (edits.length === 0) return { kind: 'same', text: p.map((token) => token.raw + token.space).join('').trim() };
@@ -304,6 +327,8 @@ export function reconcile({ draft, polished, final, level, terms }: ReconcileInp
     const inPolished = joined(p, pStart, pEnd);
     const inFinal = joined(f, bStart, bEnd);
     if (inPolished === inFinal) continue; // The model already wrote what was really said.
+    if (aEnd - aStart === 1 && bEnd - bStart === 1 && inPolished === heard && sameVerb(heard, inFinal)) continue;
+    if (rewrites.some((rewrite) => touchesSentence(d, rewrite, aStart, aEnd))) return { kind: 'conflict', reason: 'sentence rewritten' };
 
     const words = f.slice(bStart, bEnd);
     if (words.length > MAX_REGION || aEnd - aStart > MAX_REGION) return { kind: 'conflict', reason: 'long difference' };
@@ -356,6 +381,11 @@ export function reconcile({ draft, polished, final, level, terms }: ReconcileInp
       } else if (SENTENCE_END.test(previous)) {
         return { kind: 'conflict', reason: 'sentence boundary' };
       }
+    }
+    // "…rechnung, die ist fällig": the comma in front came with the words.
+    const comma = level === 'none' || level === 'soft' ? f[bStart - 1]?.raw.match(/\p{L},$/u) : null;
+    if (comma && output.length > 0 && /\p{L}$/u.test(previous) && output.at(-1)!.startsWith(previous)) {
+      output[output.length - 1] = `${previous},${p[pStart - 1].space}`;
     }
     const lastSpace = replaced.at(-1)?.space ?? (pEnd < p.length ? ' ' : '');
     words.forEach((word, index) => {

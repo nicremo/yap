@@ -62,9 +62,13 @@ describe('carrying a polish over to the final transcript', () => {
     expect(text({ draft: 'zeige mir die details', final: 'Ich zeige dir die Details', polished: 'Zeige mir die Details.' })).toBe('Ich zeige dir die Details.');
   });
 
-  it('keeps what the model added around a misheard name', () => {
-    expect(text({ draft: 'ich bin kunde bürger bank seit mai', final: 'ich bin Kunde Börer Bank seit Mai', polished: 'Ich bin Kunde bei der Bürger Bank seit Mai.' }))
-      .toBe('Ich bin Kunde bei der Börer Bank seit Mai.');
+  it('prefers the written form of a clipped verb', () => {
+    expect(text({ draft: 'ich habe das gemacht', final: 'ich hab das gemacht', polished: 'Ich habe das gemacht.' })).toBe('Ich habe das gemacht.');
+  });
+
+  it('brings the comma along that belongs to the added words', () => {
+    expect(text({ draft: 'das ist die rechnung fällig heute', final: 'das ist die Rechnung, die ist fällig heute', polished: 'Das ist die Rechnung fällig heute.' }))
+      .toBe('Das ist die Rechnung, die ist fällig heute.');
   });
 
   it('ends sentences where the final transcript does, unless the level rephrases anyway', () => {
@@ -131,6 +135,14 @@ describe('giving up, so the final transcript gets its own polish', () => {
 
   it('when a sentence ends inside the difference', () => {
     conflict({ draft: 'für rückfragen erreichen sie mich', final: 'für Rückfragen erreicht. Verbrechen Sie mich', polished: 'Für Rückfragen erreichen Sie mich.' });
+  });
+
+  it('when the model rebuilt the sentence around the misheard word', () => {
+    conflict({ draft: 'ich würde gerne eine rechnung bitten', final: 'ich würde gerne eine Rechnung bezahlen', polished: 'Ich würde gerne um eine Rechnung bitten.' });
+    conflict({ draft: 'ein hochpreisiges bezahlingen tätigen', final: 'ein hochpreisiges Bezahlen tätigen', polished: 'Eine hochpreisige Bezahlung tätigen.' });
+    // In another sentence it does not matter.
+    expect(text({ draft: 'ich bitte eine rechnung. das geht an anne', final: 'ich bitte eine Rechnung. Das geht an Anna', polished: 'Ich bitte um eine Rechnung. Das geht an Anne.' }))
+      .toBe('Ich bitte um eine Rechnung. Das geht an Anna.');
   });
 
   it('when the surroundings were rephrased', () => {
