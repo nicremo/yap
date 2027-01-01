@@ -221,23 +221,43 @@ const SENTENCE_END = /[.!?…:]["“”»)]*$/u;
 const capitalise = (word: string) => word.replace(/^(\P{L}*)(\p{L})/u, (_all, lead: string, letter: string) => lead + letter.toUpperCase());
 
 /**
- * Small drafting models run sentences together with commas. Where the final
- * transcript ends a sentence and the polish has a comma, the sentence ends.
- * Below "medium" the model would have kept that end, too. Without a comma the
- * model saw one sentence, and it is usually the transcript that is wrong.
+ * The same merge for punctuation: where the model left the draft's mark alone,
+ * the final transcript's mark counts. Small drafting models like to run
+ * sentences together with commas. A mark that is missing in the final
+ * transcript is no evidence, the model would have put it there.
  */
-function adoptSentenceEnds(d: Token[], p: SpacedToken[], f: Token[], polishedAt: Map<number, number>, finalAt: Map<number, number>): void {
+function adoptPunctuation(d: Token[], p: SpacedToken[], f: Token[], polishedAt: Map<number, number>, finalAt: Map<number, number>): void {
+  const mark = (token: Token) => token.raw.match(/[\p{L}%€]([.,!?;:])$/u)?.[1];
   for (let index = 0; index + 1 < d.length; index += 1) {
     const inFinal = finalAt.get(index);
     const inPolished = polishedAt.get(index);
     if (inFinal === undefined || inPolished === undefined) continue;
     if (finalAt.get(index + 1) !== inFinal + 1 || polishedAt.get(index + 1) !== inPolished + 1) continue;
-    const end = f[inFinal].raw.match(/[\p{L}%€][.!?]$/u)?.[0].at(-1);
+    const wanted = mark(f[inFinal]);
+    const current = mark(p[inPolished]);
+    if (!wanted || !current || wanted === current || current !== mark(d[index]) || p[inPolished].space.includes('\n')) continue;
+
     const next = f[inFinal + 1].raw;
-    if (!end || !/^\P{L}*\p{Lu}/u.test(next) || p[inPolished].space.includes('\n')) continue;
-    if (!/[\p{L}\p{N}%€],$/u.test(p[inPolished].raw)) continue;
-    p[inPolished] = { ...p[inPolished], raw: p[inPolished].raw.replace(/,$/, '') + end };
-    p[inPolished + 1] = { ...p[inPolished + 1], raw: capitalise(p[inPolished + 1].raw) };
+    const capital = /^\P{L}*\p{Lu}/u.test(next);
+    const ends = /[.!?]/.test(wanted);
+    if (ends && !capital) continue;
+    p[inPolished] = { ...p[inPolished], raw: p[inPolished].raw.slice(0, -1) + wanted };
+    const following = p[inPolished + 1];
+    if (ends) p[inPolished + 1] = { ...following, raw: capitalise(following.raw) };
+    else if (!capital) p[inPolished + 1] = { ...following, raw: following.raw.replace(/\p{L}/u, (letter) => letter.toLowerCase()) };
+  }
+}
+
+/** "fünf" or "5": unless the model chose, the way the final transcript writes it. */
+function adoptNumbers(d: Token[], p: SpacedToken[], f: Token[], polishedAt: Map<number, number>, finalAt: Map<number, number>): void {
+  const bare = (token: Token) => token.raw.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').toLowerCase();
+  for (const [inDraft, inPolished] of polishedAt) {
+    const final = f[finalAt.get(inDraft) ?? -1];
+    if (!final || !/^\d+$/.test(final.key)) continue;
+    const [drafted, written, heard] = [bare(d[inDraft]), bare(p[inPolished]), bare(final)];
+    if (written === drafted && heard !== written && (/^\p{L}+$/u.test(written) || /^\p{L}+$/u.test(heard))) {
+      p[inPolished] = { ...p[inPolished], raw: p[inPolished].raw.replace(/[\p{L}\p{N}]+/u, heard) };
+    }
   }
 }
 
@@ -261,6 +281,8 @@ export interface ReconcileInput {
   level: EnhancementLevel;
   /** Dictionary words and correction targets. */
   terms: string[];
+  /** The style has its own rule for writing numbers, and the model followed it. */
+  numberRule?: boolean;
 }
 
 /** Whether the final transcript says exactly what the draft said. */
@@ -274,7 +296,7 @@ const MAX_TOKENS = 1_500;
 /** Longest stretch of words taken over unseen by the model. */
 const MAX_REGION = 3;
 
-export function reconcile({ draft, polished, final, level, terms }: ReconcileInput): ReconcileResult {
+export function reconcile({ draft, polished, final, level, terms, numberRule = false }: ReconcileInput): ReconcileResult {
   const d = tokenize(draft);
   const p = tokenize(polished);
   const f = tokenize(final);
@@ -287,7 +309,10 @@ export function reconcile({ draft, polished, final, level, terms }: ReconcileInp
   const polishedAt = new Map(toPolished);
   const rewrites = changes(d, p, toPolished);
   adoptAcronyms(p, f, polishedAt, finalAt);
-  if (level === 'none' || level === 'soft') adoptSentenceEnds(d, p, f, polishedAt, finalAt);
+  if (level === 'none' || level === 'soft') {
+    adoptPunctuation(d, p, f, polishedAt, finalAt);
+    if (!numberRule) adoptNumbers(d, p, f, polishedAt, finalAt);
+  }
   if (edits.length === 0) return { kind: 'same', text: p.map((token) => token.raw + token.space).join('').trim() };
 
   const output: string[] = [];

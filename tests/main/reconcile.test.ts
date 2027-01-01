@@ -81,6 +81,20 @@ describe('carrying a polish over to the final transcript', () => {
     expect(text({ draft: 'am 3. november', final: 'am 3. November', polished: 'Am 3. November.' })).toBe('Am 3. November.');
   });
 
+  it('takes punctuation from the final transcript where the model did not touch it', () => {
+    expect(text({ draft: 'wie nutze ich die karte? Also meine bankkarte', final: 'Wie nutze ich die Karte, also meine Bankkarte', polished: 'Wie nutze ich die Karte? Also meine Bankkarte.' }))
+      .toBe('Wie nutze ich die Karte, also meine Bankkarte.');
+    // Whisper forgot a comma: no reason to take it out.
+    expect(text({ draft: 'ich weiß, dass es geht', final: 'Ich weiß dass es geht', polished: 'Ich weiß, dass es geht.' })).toBe('Ich weiß, dass es geht.');
+  });
+
+  it('writes numbers like the final transcript, unless the style has a rule for them', () => {
+    const input = { draft: 'lena möchte fünf davon, ich acht', final: 'Lena möchte 5 davon, ich 8', polished: 'Lena möchte fünf davon, ich acht.' };
+    expect(text(input)).toBe('Lena möchte 5 davon, ich 8.');
+    expect(text({ ...input, numberRule: true })).toBe('Lena möchte fünf davon, ich acht.');
+    expect(text({ ...input, polished: 'Lena möchte 5 davon, ich 8.', final: 'Lena möchte fünf davon, ich acht' })).toBe('Lena möchte 5 davon, ich 8.');
+  });
+
   it('takes acronyms from the final transcript', () => {
     expect(text({ draft: 'die api, und die sms', final: 'die API und die SMS', polished: 'Die api und die sms.' })).toBe('Die API und die SMS.');
   });

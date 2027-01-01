@@ -117,6 +117,9 @@ writeFileSync(
   { mode: 0o600 },
 );
 
+if (await fetch(`http://127.0.0.1:${options.port}/json`).then(() => true, () => false)) {
+  throw new Error(`Port ${options.port} is taken, probably by an earlier run. Quit that app or pass another --port.`);
+}
 execFileSync('open', ['-g', '-n', '--env', 'YAP_E2E=1', options.app, '--args', '--hidden', `--inspect=${options.port}`, `--user-data-dir=${userData}`]);
 
 async function connect() {
@@ -331,6 +334,8 @@ const rows = [];
 let call;
 try {
   call = await connect();
+  // The inspector answers before the app has started up.
+  while (!(await call(() => typeof process.getBuiltinModule === 'function' && Boolean(globalThis.__yapE2E)).catch(() => false))) await sleep(200);
   const ready = await call(install, options.real, options.answers && existsSync(options.answers) ? JSON.parse(readFileSync(options.answers, 'utf8')) : [], Boolean(options.answers));
   console.log(`${clips.length} clips, ${arms.join('/')}`, ready);
   await sleep(2_500); // The local model loads in the background.
@@ -363,7 +368,7 @@ try {
   report(rows);
 } finally {
   await call?.(() => {
-    setTimeout(() => globalThis.__bench?.electron.app.quit(), 50);
+    setTimeout(() => process.kill(process.pid, 'SIGTERM'), 50);
   }).catch(() => undefined);
   await sleep(2_500);
   rmSync(sandbox, { recursive: true, force: true });

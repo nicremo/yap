@@ -183,7 +183,7 @@ export class PolishAhead {
       : job.outcome);
     let reason = 'draft not polished';
     if (early && !early.notice) {
-      const result = reconcile({ draft: job.draft, polished: early.text, final, level: style.enhancementLevel, terms: this.deps.terms });
+      const result = reconcile({ draft: job.draft, polished: early.text, final, level: style.enhancementLevel, terms: this.deps.terms, numberRule: style.styleMode === 'custom-plus' });
       if (result.kind !== 'conflict') {
         fresh.abort();
         return done({ ...early, text: result.text }, result.kind);
