@@ -41,8 +41,20 @@ interface Job {
 export const MAX_EARLY_REQUESTS = 5;
 /** Early polishing of long texts is mostly thrown away, and the longer transcription leaves time after the release. */
 export const MAX_EARLY_CHARS = 450;
+/**
+ * Two out of three answers are there by now. The rest mostly sit in a queue or
+ * behind a lost packet, and a second request overtakes them.
+ */
+export const HEDGE_AFTER_MS = 450;
 /** A draft that is still not there this long after the final transcript is not worth waiting for. */
 const DRAFT_GRACE_MS = 40;
+
+/** The transcript came back as it was: too slow, refused or cut off. */
+class Unpolished extends Error {
+  constructor(readonly outcome: PolishOutcome) {
+    super(outcome.notice);
+  }
+}
 
 const styleKey = (style: ResolvedStyle) => `${style.styleMode}/${style.enhancementLevel}/${style.polish}`;
 const settled = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -98,13 +110,35 @@ export class PolishAhead {
     if (this.job?.draft === text && this.job.styleKey === key) return;
     this.job?.controller.abort();
     const controller = new AbortController();
-    this.requests += 1;
     this.job = {
       draft: text,
       styleKey: key,
       controller,
-      outcome: this.deps.polish(text, style, controller.signal).catch(() => null),
+      outcome: this.polishHedged(text, style, controller).catch(() => null),
     };
+  }
+
+  /** One request, and a second one when the first is slow. Takes the first answer that is a real polish. */
+  private async polishHedged(text: string, style: ResolvedStyle, controller: AbortController): Promise<PolishOutcome> {
+    const request = async (): Promise<PolishOutcome> => {
+      this.requests += 1;
+      const outcome = await this.deps.polish(text, style, controller.signal);
+      if (outcome.notice) throw new Unpolished(outcome);
+      return outcome;
+    };
+    const first = request();
+    first.catch(() => undefined);
+    const slow = Symbol('slow');
+    const winner = await Promise.race([first.catch(() => slow), settled(HEDGE_AFTER_MS).then(() => slow)]);
+    if (typeof winner !== 'symbol') return winner;
+    if (controller.signal.aborted) return first;
+    try {
+      return await Promise.any([first, request()]);
+    } catch (error) {
+      const failed = (error as AggregateError).errors.find((reason) => reason instanceof Unpolished) as Unpolished | undefined;
+      if (failed) return failed.outcome;
+      throw error;
+    }
   }
 
   /** The polished final transcript. Falls back to polishing it from scratch, never to leaving it as it is. */
@@ -118,10 +152,7 @@ export class PolishAhead {
       reason,
     });
     const fresh = new AbortController();
-    const polishFinal = () => {
-      this.requests += 1;
-      return this.deps.polish(final, style, fresh.signal);
-    };
+    const polishFinal = () => this.polishHedged(final, style, fresh);
 
     if (this.working) await Promise.race([this.working, settled(DRAFT_GRACE_MS)]);
     this.closed = true;

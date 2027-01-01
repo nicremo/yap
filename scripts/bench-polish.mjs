@@ -25,10 +25,12 @@
    --arms   none,old,new      --states  warm,cold      --rounds 1
    --profile  the Yap profile whose settings, encrypted keys and dictionary are
               copied. Keys are decrypted by the app itself and never shown.
+   --answers  JSON file that keeps transcripts and their latency between runs,
+              so repeated runs cost no Whisper requests
    --set    extra settings as JSON, e.g. '{"enhancementLevel":"medium"}' */
 
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -45,6 +47,7 @@ const { values: options } = parseArgs({
     profile: { type: 'string', default: path.join(os.homedir(), 'Library/Application Support/Yap') },
     set: { type: 'string', default: '{}' },
     out: { type: 'string', default: 'bench-polish.json' },
+    answers: { type: 'string' },
     real: { type: 'boolean', default: false },
     port: { type: 'string', default: '9341' },
   },
@@ -151,13 +154,13 @@ async function connect() {
 
 /* ── Inside the main process ────────────────────────────────────────────── */
 
-async function install(real) {
+async function install(real, answers) {
   const electron = process.getBuiltinModule('module').createRequire('/')('electron');
   const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const find = (overlay) =>
     electron.BrowserWindow.getAllWindows().find(({ webContents }) => webContents.getURL().includes('index.html') && webContents.getURL().includes('#overlay') === overlay);
   while (!globalThis.__yapE2E || !find(true) || !find(false)) await wait(200);
-  const bench = (globalThis.__bench = { electron, main: find(false).webContents, overlay: find(true).webContents, calls: [], answers: new Map(), clip: '' });
+  const bench = (globalThis.__bench = { electron, main: find(false).webContents, overlay: find(true).webContents, calls: [], answers: new Map(answers), clip: '' });
 
   // The microphone becomes the clip, played in real time. Silence follows it, as in a quiet room.
   await bench.overlay.executeJavaScript(
@@ -326,7 +329,7 @@ const rows = [];
 let call;
 try {
   call = await connect();
-  const ready = await call(install, options.real);
+  const ready = await call(install, options.real, options.answers && existsSync(options.answers) ? JSON.parse(readFileSync(options.answers, 'utf8')) : []);
   console.log(`${clips.length} clips, ${arms.join('/')}`, ready);
   await sleep(2_500); // The local model loads in the background.
 
@@ -354,6 +357,7 @@ try {
       }
     }
   }
+  if (options.answers) writeFileSync(options.answers, JSON.stringify(await call(() => [...globalThis.__bench.answers]), null, 1));
   report(rows);
 } finally {
   await call?.(() => {

@@ -58,9 +58,54 @@ describe('carrying a polish over to the final transcript', () => {
     expect(text({ draft: 'und ja das passt so', final: 'ja das passt so', polished: 'Und ja, das passt so.' })).toBe('Ja, das passt so.');
   });
 
+  it('fixes the capital when a word goes in front', () => {
+    expect(text({ draft: 'zeige mir die details', final: 'Ich zeige dir die Details', polished: 'Zeige mir die Details.' })).toBe('Ich zeige dir die Details.');
+  });
+
+  it('keeps what the model added around a misheard name', () => {
+    expect(text({ draft: 'ich bin kunde bürger bank seit mai', final: 'ich bin Kunde Börer Bank seit Mai', polished: 'Ich bin Kunde bei der Bürger Bank seit Mai.' }))
+      .toBe('Ich bin Kunde bei der Börer Bank seit Mai.');
+  });
+
+  it('ends sentences where the final transcript does, unless the level rephrases anyway', () => {
+    const input = { draft: 'was mache ich damit, wie geht das', final: 'Was mache ich damit? Wie geht das?', polished: 'Was mache ich damit, wie geht das?' };
+    expect(text(input)).toBe('Was mache ich damit? Wie geht das?');
+    expect(text({ ...input, level: 'medium' })).toBe(input.polished);
+    expect(text({ draft: 'die sechs tests betreffen alle den export', final: 'Die sechs Tests. Betreffen alle den Export.', polished: 'Die sechs Tests betreffen alle den Export.' }))
+      .toBe('Die sechs Tests betreffen alle den Export.');
+    // An abbreviation is not the end of a sentence, and neither is a date.
+    expect(text({ draft: 'am 3. november', final: 'am 3. November', polished: 'Am 3. November.' })).toBe('Am 3. November.');
+  });
+
+  it('takes acronyms from the final transcript', () => {
+    expect(text({ draft: 'die api, und die sms', final: 'die API und die SMS', polished: 'Die api und die sms.' })).toBe('Die API und die SMS.');
+  });
+
   it('keeps paragraphs and lists', () => {
     const polished = 'Wir brauchen:\n\n- Brot\n- Mich\n- Eier';
     expect(text({ draft: 'wir brauchen brot mich eier', final: 'wir brauchen Brot Milch Eier', polished })).toBe('Wir brauchen:\n\n- Brot\n- Milch\n- Eier');
+  });
+});
+
+describe('when the model repaired a misheard word itself', () => {
+  it('keeps a repair that is what was said, give or take a letter', () => {
+    expect(text({ draft: 'bitte heute noch revieren und dann mergen', final: 'bitte heute noch reviven und dann mergen', polished: 'Bitte heute noch reviewen und dann mergen.' }))
+      .toBe('Bitte heute noch reviewen und dann mergen.');
+  });
+
+  it('replaces a guess with the final words', () => {
+    const input = { draft: 'ich will geld berlin einzahlen', final: 'ich will Geld bei dir einzahlen', polished: 'Ich will Geld in Berlin einzahlen.' };
+    expect(text(input)).toBe('Ich will Geld bei dir einzahlen.');
+    expect(text({ ...input, level: 'medium' })).toMatch(/^conflict/);
+  });
+
+  it('does not guess names, and never keeps a repaired number', () => {
+    expect(text({ draft: 'frag herrn becka danach', final: 'frag Herrn Beckler danach', polished: 'Frag Herrn Becker danach.' })).toMatch(/^conflict/);
+    expect(text({ draft: 'das kostet 15 hundert euro', final: 'das kostet 1501 Euro', polished: 'Das kostet 1500 Euro.' })).toBe('Das kostet 1501 Euro.');
+  });
+
+  it('trusts the dictionary', () => {
+    expect(text({ draft: 'das liegt auf steigen', final: 'das liegt auf Starging', polished: 'Das liegt auf Staging.', terms: ['Staging'] })).toBe('Das liegt auf Staging.');
   });
 });
 
@@ -68,7 +113,7 @@ describe('giving up, so the final transcript gets its own polish', () => {
   const conflict = (input: Parameters<typeof merge>[0]) => expect(text(input)).toMatch(/^conflict/);
 
   it('when the model rewrote the misheard words', () => {
-    conflict({ draft: 'ich habe versucht geld abzugeben', final: 'ich habe versucht Geld abzuleben', polished: 'Ich habe versucht, Geld abzuheben.' });
+    conflict({ draft: 'ich gebe das ab', final: 'ich nehme das ab', polished: 'Ich überreiche das ab.', level: 'high' });
   });
 
   it('when a whole stretch differs', () => {

@@ -166,6 +166,26 @@ function resemblesTerm(words: string, terms: string[]): boolean {
   });
 }
 
+/**
+ * The model replaced a misheard word with something else, and the final
+ * transcript has yet another version. Either the repair is what polishing the
+ * final word would have given (heard "reviven", repaired to "reviewen"), or
+ * the repair was a guess and the final words replace it.
+ */
+function judgeRepair(repaired: Token[], words: Token[], level: EnhancementLevel, terms: string[]): 'keep' | 'replace' | 'conflict' {
+  const mine = repaired.map((token) => token.key).join('');
+  const heard = words.map((token) => token.key).join('');
+  if (/\d/.test(mine + heard)) return level === 'none' || level === 'soft' ? 'replace' : 'conflict';
+  if (mine && heard && distance(mine, heard) <= Math.ceil(Math.max(mine.length, heard.length) * 0.25)) {
+    if (terms.some((term) => term.split(/\s+/).map(canonical).join('') === mine)) return 'keep';
+    // Capitalised could be a name, and names are not for guessing.
+    const name = [...repaired, ...words].some((token) => /^\P{L}*\p{Lu}/u.test(token.raw));
+    return name ? 'conflict' : 'keep';
+  }
+  // From medium up the model rephrases freely, and the words around the spot may depend on its version.
+  return level === 'none' || level === 'soft' ? 'replace' : 'conflict';
+}
+
 /* Words that polishing removes or acts on. If one is new in the final text, the model has to see it. */
 const CUES = new Set([
   'äh', 'ähm', 'öh', 'hm', 'hmm', 'mhm', 'um', 'uh', 'nee', 'nein', 'warte', 'quatsch', 'sorry', 'korrektur', 'beziehungsweise',
@@ -178,6 +198,37 @@ const COLLOQUIAL = new Set(['ne', 'nen', 'nem', 'ner', 'hab', 'is', 'nich', 'gra
 const TRAILING = /[.,!?;:…]+["“”»)]*$/u;
 const SENTENCE_END = /[.!?…:]["“”»)]*$/u;
 const capitalise = (word: string) => word.replace(/^(\P{L}*)(\p{L})/u, (_all, lead: string, letter: string) => lead + letter.toUpperCase());
+
+/**
+ * Small drafting models run sentences together with commas. Where the final
+ * transcript ends a sentence and the polish has a comma, the sentence ends.
+ * Below "medium" the model would have kept that end, too. Without a comma the
+ * model saw one sentence, and it is usually the transcript that is wrong.
+ */
+function adoptSentenceEnds(d: Token[], p: SpacedToken[], f: Token[], polishedAt: Map<number, number>, finalAt: Map<number, number>): void {
+  for (let index = 0; index + 1 < d.length; index += 1) {
+    const inFinal = finalAt.get(index);
+    const inPolished = polishedAt.get(index);
+    if (inFinal === undefined || inPolished === undefined) continue;
+    if (finalAt.get(index + 1) !== inFinal + 1 || polishedAt.get(index + 1) !== inPolished + 1) continue;
+    const end = f[inFinal].raw.match(/[\p{L}%€][.!?]$/u)?.[0].at(-1);
+    const next = f[inFinal + 1].raw;
+    if (!end || !/^\P{L}*\p{Lu}/u.test(next) || p[inPolished].space.includes('\n')) continue;
+    if (!/[\p{L}\p{N}%€],$/u.test(p[inPolished].raw)) continue;
+    p[inPolished] = { ...p[inPolished], raw: p[inPolished].raw.replace(/,$/, '') + end };
+    p[inPolished + 1] = { ...p[inPolished + 1], raw: capitalise(p[inPolished + 1].raw) };
+  }
+}
+
+/** "xy" in the draft, "XY" in the final transcript: the bigger model knows acronyms better. */
+function adoptAcronyms(p: SpacedToken[], f: Token[], polishedAt: Map<number, number>, finalAt: Map<number, number>): void {
+  for (const [inDraft, inPolished] of polishedAt) {
+    const word = f[finalAt.get(inDraft) ?? -1]?.raw.match(/^\P{L}*(\p{Lu}{2,})\P{L}*$/u)?.[1];
+    if (word && p[inPolished].raw.includes(word.toLowerCase())) {
+      p[inPolished] = { ...p[inPolished], raw: p[inPolished].raw.replace(word.toLowerCase(), word) };
+    }
+  }
+}
 
 export interface ReconcileInput {
   /** The draft the model polished. */
@@ -210,10 +261,12 @@ export function reconcile({ draft, polished, final, level, terms }: ReconcileInp
 
   const toFinal = align(d, f);
   const edits = changes(d, f, toFinal);
-  if (edits.length === 0) return { kind: 'same', text: polished };
-
   const finalAt = new Map(toFinal);
   const polishedAt = new Map(align(d, p));
+  adoptAcronyms(p, f, polishedAt, finalAt);
+  if (level === 'none' || level === 'soft') adoptSentenceEnds(d, p, f, polishedAt, finalAt);
+  if (edits.length === 0) return { kind: 'same', text: p.map((token) => token.raw + token.space).join('').trim() };
+
   const output: string[] = [];
   let cursor = 0;
   let taken = 0;
@@ -233,17 +286,33 @@ export function reconcile({ draft, polished, final, level, terms }: ReconcileInp
       bEnd += 1;
     }
 
-    const pStart = aStart === 0 ? 0 : polishedAt.get(aStart - 1)! + 1;
-    const pEnd = aEnd === d.length ? p.length : polishedAt.get(aEnd)!;
+    let pStart = aStart === 0 ? 0 : polishedAt.get(aStart - 1)! + 1;
+    let pEnd = aEnd === d.length ? p.length : polishedAt.get(aEnd)!;
+    // Words the model added next to the misheard ones ("Kunde bei der X Bank") stay.
+    const heard = joined(d, aStart, aEnd);
+    const wordForWord = aEnd > aStart && aEnd - aStart === bEnd - bStart;
+    for (let from = pStart; wordForWord && from < pEnd; from += 1) {
+      const to = from + (aEnd - aStart);
+      if (to <= pEnd && joined(p, from, to) === heard) {
+        pStart = from;
+        pEnd = to;
+        break;
+      }
+    }
     if (pStart < cursor || pEnd < pStart) return { kind: 'conflict', reason: 'order' };
 
     const inPolished = joined(p, pStart, pEnd);
     const inFinal = joined(f, bStart, bEnd);
     if (inPolished === inFinal) continue; // The model already wrote what was really said.
-    if (inPolished !== joined(d, aStart, aEnd)) return { kind: 'conflict', reason: 'both changed' };
 
     const words = f.slice(bStart, bEnd);
     if (words.length > MAX_REGION || aEnd - aStart > MAX_REGION) return { kind: 'conflict', reason: 'long difference' };
+    if (inPolished !== heard) {
+      // The model stumbled over the misheard words itself and repaired them.
+      const repair = judgeRepair(p.slice(pStart, pEnd), words, level, terms);
+      if (repair === 'keep') continue;
+      if (repair === 'conflict') return { kind: 'conflict', reason: 'both changed' };
+    }
     if (level !== 'none' && words.some((word) => CUES.has(word.key) || COLLOQUIAL.has(word.key))) {
       return { kind: 'conflict', reason: 'cue word' };
     }
@@ -295,10 +364,14 @@ export function reconcile({ draft, polished, final, level, terms }: ReconcileInp
       if (index === 0 && startsSentence && !appended) raw = capitalise(raw);
       output.push(raw + (last ? lastSpace : ' '));
     });
+    if (replaced.length === 0 && startsSentence && pEnd < p.length && /^\P{L}*\p{Ll}/u.test(f[bEnd]?.raw ?? '')) {
+      // No longer the first word of its sentence.
+      p[pEnd] = { ...p[pEnd], raw: p[pEnd].raw.replace(/\p{L}/u, (letter) => letter.toLowerCase()) };
+    }
     cursor = pEnd;
   }
 
-  if (taken > Math.max(2, Math.ceil(f.length * 0.12))) return { kind: 'conflict', reason: 'too many differences' };
+  if (taken > Math.max(3, Math.ceil(f.length * 0.15))) return { kind: 'conflict', reason: 'too many differences' };
   for (; cursor < p.length; cursor += 1) output.push(p[cursor].raw + p[cursor].space);
   return { kind: 'merged', text: output.join('').trim() };
 }

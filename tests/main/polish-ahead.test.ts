@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { ResolvedStyle } from '../../src/main/app-rules';
 import type { PolishOutcome } from '../../src/main/dictation/pipeline';
-import { MAX_EARLY_REQUESTS, PolishAhead } from '../../src/main/dictation/polish-ahead';
+import { HEDGE_AFTER_MS, MAX_EARLY_REQUESTS, PolishAhead } from '../../src/main/dictation/polish-ahead';
 
 const STYLE: ResolvedStyle = { styleMode: 'conversation', enhancementLevel: 'none', polish: true };
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -78,10 +78,27 @@ describe('PolishAhead', () => {
   it('never passes an unpolished draft off as polished', async () => {
     let calls = 0;
     const { ahead, say } = setup({
-      polish: async (text) => (++calls === 1 ? { text, durationMs: 1, notice: 'timed out' } : { text: tidy(text), durationMs: 1 }),
+      polish: async (text) => (++calls <= 2 ? { text, durationMs: 1, notice: 'timed out' } : { text: tidy(text), durationMs: 1 }),
     });
     await say('wir sehen uns', { final: true });
     expect(await ahead.finish('wir sehen uns', STYLE)).toMatchObject({ text: 'Wir sehen uns.', ahead: 'repolished' });
+  });
+
+  it('overtakes a slow request with a second one', async () => {
+    let calls = 0;
+    const { ahead, say } = setup({
+      polish: (text) => (++calls === 1 ? new Promise(() => undefined) : Promise.resolve({ text: tidy(text), durationMs: 1 })),
+    });
+    await say('wir sehen uns', { final: true });
+    const startedAt = Date.now();
+    expect(await ahead.finish('wir sehen uns', STYLE)).toMatchObject({ text: 'Wir sehen uns.', ahead: 'same', requests: 2 });
+    expect(Date.now() - startedAt).toBeLessThan(HEDGE_AFTER_MS + 100);
+  });
+
+  it('hands back the transcript with a notice when every attempt failed', async () => {
+    const { ahead, say } = setup({ polish: async (text) => ({ text, durationMs: 1, notice: 'offline' }) });
+    await say('wir sehen uns', { final: true });
+    expect(await ahead.finish('Wir sehen uns', STYLE)).toMatchObject({ text: 'Wir sehen uns', notice: 'offline', ahead: 'repolished' });
   });
 
   it('takes the fresh polish when it is faster than a stuck draft', async () => {
