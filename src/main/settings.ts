@@ -148,6 +148,7 @@ export function migrateSettings(raw: unknown, defaults: AppSettings): AppSetting
     styleMode: pick(source.styleMode, STYLE_MODES, defaults.styleMode),
     customPlusVoice: pick(source.customPlusVoice, VOICES, defaults.customPlusVoice),
     enhancementLevel: pick(source.enhancementLevel, LEVELS, defaults.enhancementLevel),
+    polishAhead: bool(source.polishAhead, defaults.polishAhead),
     // Labels are derived, so older wordings (Right ⌥) follow the current one.
     hotkey: isHotkey(source.hotkey)
       ? { ...source.hotkey, label: buildHotkeyLabel(source.hotkey.keyCode, source.hotkey.modifiers) }

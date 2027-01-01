@@ -246,6 +246,11 @@ export const en = {
     polishingLocal: (provider: string) =>
       `Polishing sends the transcribed text to ${provider}. Turn polish off in Style to keep everything local.`,
     polishingProvider: 'Provider',
+    polishAhead: 'Polish while you speak',
+    polishAheadHint:
+      'Your local model drafts along on this computer and the draft is polished while you are still speaking. The text arrives almost as fast as without polishing. Uses more requests and keeps the local model in memory.',
+    polishAheadNeedsModel:
+      'Needs a local GGUF model for your language, such as Parakeet for German. Choose "On this computer" above to download and select one, then switch back. Until then polishing starts after the transcription.',
     fireworksText: (model: string) =>
       `${model} polishes your text. Fireworks gets the transcript and the writing instructions, never your recording. If an answer takes too long, the transcript goes out right away. Usage is billed to your Fireworks account.`,
     previewHint: (fallback: string) =>

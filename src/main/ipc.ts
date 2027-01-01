@@ -5,6 +5,7 @@ import type {
   AppRule,
   AppSettings,
   AppState,
+  DraftAudio,
   EnhancementLevel,
   RuleLevel,
   KeyValidationResult,
@@ -226,6 +227,11 @@ export function registerIpcHandlers(controller: IpcController): void {
   ipcMain.on('recorder:event', (event: IpcMainEvent, payload: RecorderEvent) => {
     if (controller.isRecorder(event.sender) && payload && typeof payload.sessionId === 'number') {
       controller.engine.handleRecorderEvent(payload);
+    }
+  });
+  ipcMain.on('recorder:draft', (event: IpcMainEvent, payload: DraftAudio) => {
+    if (controller.isRecorder(event.sender) && payload && typeof payload.sessionId === 'number') {
+      controller.engine.handleDraftAudio(payload);
     }
   });
   ipcMain.on('recorder:audio', (event: IpcMainEvent, payload: RecordedAudio) => {

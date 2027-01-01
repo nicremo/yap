@@ -9,6 +9,7 @@ import type {
   AppStatus,
   DeliveryOutcome,
   DictationMetrics,
+  DraftAudio,
   FocusInfo,
   HistoryEntry,
   LocalModelStatus,
@@ -27,7 +28,16 @@ import { currentLocale, t } from '../i18n';
 import type { HotkeySignal, NativeBridge } from '../native';
 import { isGroqKeySet, isRewriteKeySet } from '../secrets';
 import { GestureMachine, type GestureAction } from './gesture';
-import { isLikelyHallucination, NothingHeardError, polish, SILENCE_PEAK_RMS, SPEECH_PEAK_RMS, transcribe } from './pipeline';
+import {
+  isLikelyHallucination,
+  NothingHeardError,
+  polish,
+  SILENCE_PEAK_RMS,
+  SPEECH_PEAK_RMS,
+  transcribe,
+  type PolishOutcome,
+} from './pipeline';
+import { PolishAhead, type AheadOutcome } from './polish-ahead';
 
 /** Hard stop for a forgotten hands-free recording. */
 const MAX_RECORDING_MS = 10 * 60 * 1000;
@@ -43,6 +53,8 @@ export interface EngineHost {
   requestMicrophone(): void;
   isLocalModelReady(): boolean;
   getLocalModelStatus?(): LocalModelStatus;
+  /** Drafts a recording on this computer. Null when no local model fits. */
+  getDrafter?(): ((wav: Uint8Array) => Promise<string>) | null;
   /** The renderer that owns the microphone, created on demand. */
   getRecorder(): Promise<WebContents | null>;
   setStatus(status: AppStatus): void;
@@ -102,6 +114,7 @@ export class DictationEngine {
   private session: Session | null = null;
   private nextSessionId = 1;
   private readonly pendingAudio = new Map<number, PendingAudio>();
+  private readonly aheads = new Map<number, PolishAhead>();
   private readonly jobs: Job[] = [];
   private deliveryTail: Promise<void> = Promise.resolve();
   private lastResult: AppStatus | null = null;
@@ -141,9 +154,16 @@ export class DictationEngine {
       const session = this.session;
       this.session = null;
       clearTimeout(session.maxTimer);
+      this.endAhead(session.id);
       this.gesture.reset();
       this.showResult({ phase: 'error', title: t().status.microphoneError, detail: event.message });
     }
+  }
+
+  handleDraftAudio(audio: DraftAudio): void {
+    // In local mode the same model is about to transcribe the whole recording. A last draft would only hold it up.
+    if (audio.final && this.host.getSettings().transcriptionMode === 'local') return;
+    this.aheads.get(audio.sessionId)?.add(audio);
   }
 
   handleRecordedAudio(audio: RecordedAudio): void {
@@ -245,13 +265,40 @@ export class DictationEngine {
     if (polishing && settings.rewriteProvider === 'fireworks') prewarmFireworks();
     if (settings.autoPaste && !settings.copyToClipboard) this.bridge.prepareClipboard();
 
+    const ahead = polishing ? await this.startAhead(settings) : null;
     const recorder = await this.host.getRecorder();
     if (this.session !== session) return;
+    if (ahead) this.aheads.set(id, ahead);
     if (!recorder) {
       this.handleRecorderEvent({ type: 'failed', sessionId: id, message: t().status.recorderUnavailable });
       return;
     }
-    recorder.send('recorder:command', { type: 'start', sessionId: id, encodeOpus: settings.transcriptionMode === 'cloud' });
+    recorder.send('recorder:command', { type: 'start', sessionId: id, encodeOpus: settings.transcriptionMode === 'cloud', drafts: ahead !== null });
+  }
+
+  /**
+   * Gets the polish going while the user speaks. Fireworks only: Groq's free
+   * tier has no room for requests that may be thrown away.
+   */
+  private async startAhead(settings: AppSettings): Promise<PolishAhead | null> {
+    if (!settings.polishAhead || settings.rewriteProvider !== 'fireworks') return null;
+    const transcribeDraft = this.host.getDrafter?.();
+    if (!transcribeDraft) return null;
+    const [dictionary, corrections, rules] = await Promise.all([loadDictionary(), loadCorrections(), loadAppRules()]);
+    return new PolishAhead({
+      transcribe: transcribeDraft,
+      correct: (text) => applyCorrections(text, corrections),
+      polish: (text, style, signal) =>
+        polish({ settings, text, styleMode: style.styleMode, enhancementLevel: style.enhancementLevel, dictionary, corrections, signal }),
+      currentStyle: async () =>
+        resolveStyleForApp(await this.focusAtRelease(), rules, settings.styleMode, settings.enhancementLevel),
+      terms: [...dictionary.map((entry) => entry.word), ...corrections.map((entry) => entry.to)],
+    });
+  }
+
+  private endAhead(sessionId: number): void {
+    this.aheads.get(sessionId)?.dispose();
+    this.aheads.delete(sessionId);
   }
 
   private async cancelSession(): Promise<void> {
@@ -259,6 +306,7 @@ export class DictationEngine {
     if (!session) return;
     this.session = null;
     clearTimeout(session.maxTimer);
+    this.endAhead(session.id);
     this.publishStatus();
     const recorder = await this.host.getRecorder();
     recorder?.send('recorder:command', { type: 'cancel', sessionId: session.id });
@@ -338,6 +386,7 @@ export class DictationEngine {
         this.showResult({ phase: 'error', title: t().status.dictationFailed, detail: errorMessage(error) });
       }
     } finally {
+      this.endAhead(session.id);
       slot.release();
       this.jobs.splice(this.jobs.indexOf(job), 1);
       this.publishStatus();
@@ -354,6 +403,7 @@ export class DictationEngine {
     focusPromise: Promise<FocusInfo | undefined>,
   ): Promise<void> {
     const settings = this.host.getSettings();
+    const audioMs = Date.now() - releasedAt;
 
     if (audio.durationMs < MIN_RECORDING_MS || audio.peakRms < SILENCE_PEAK_RMS) {
       throw new NothingHeardError();
@@ -400,22 +450,26 @@ export class DictationEngine {
     }
     // Off in Style stops polishing everywhere (polish() checks it); an app
     // rule set to Off stops it for that app.
-    const polished = style.polish
-      ? await polish({
-          settings,
-          text: corrected,
-          styleMode: style.styleMode,
-          enhancementLevel: style.enhancementLevel,
-          dictionary,
-          corrections,
-        })
-      : { text: corrected, durationMs: null };
+    const ahead = this.aheads.get(audio.sessionId);
+    const polished: PolishOutcome & Partial<AheadOutcome> = !style.polish
+      ? { text: corrected, durationMs: null }
+      : ahead
+        ? await ahead.finish(corrected, style)
+        : await polish({
+            settings,
+            text: corrected,
+            styleMode: style.styleMode,
+            enhancementLevel: style.enhancementLevel,
+            dictionary,
+            corrections,
+          });
 
     job.phase = 'pasting';
     job.preview = polished.text;
     this.publishStatus();
 
     await slot.previous;
+    const deliveryStartedAt = Date.now();
     const delivery = await this.deliver(polished.text, settings);
     slot.release();
 
@@ -425,6 +479,9 @@ export class DictationEngine {
       rewriteMs: polished.durationMs,
       totalMs: Date.now() - releasedAt,
       uploadBytes: outcome.uploadBytes,
+      audioMs,
+      deliveryMs: Date.now() - deliveryStartedAt,
+      ...(polished.ahead ? { ahead: polished.ahead, aheadReason: polished.reason, rewriteRequests: polished.requests } : {}),
     };
     // Lengths only: dictated text never goes into the log file.
     console.log('[yap:dictation]', {

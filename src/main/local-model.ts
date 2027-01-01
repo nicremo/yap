@@ -320,10 +320,41 @@ export class LocalModelManager {
     };
   }
 
-  /** Loads the active Whisper model into memory when local mode will need it. */
+  /**
+   * The selected local model, if it can draft for polishing ahead: a GGUF model
+   * answers within a tenth of a second, and it has to speak the language.
+   */
+  get canDraft(): boolean {
+    const settings = this.getSettings();
+    const descriptor = findLocalModel(settings.localModel, settings.customLocalModels);
+    return this.ready && descriptor?.engine === 'transcribe-gguf' && descriptor.languages.includes(settings.language);
+  }
+
+  private draftModel(settings: AppSettings): LocalModelDescriptor | null {
+    if (!settings.polishAhead || !settings.enhancementEnabled || settings.rewriteProvider !== 'fireworks') return null;
+    if (!this.canDraft || this.downloadPromise) return null;
+    return findLocalModel(settings.localModel, settings.customLocalModels) ?? null;
+  }
+
+  getDrafter(): ((wav: Uint8Array) => Promise<string>) | null {
+    const settings = this.getSettings();
+    const descriptor = this.draftModel(settings);
+    if (!descriptor) return null;
+    return (wav) =>
+      this.registry.transcribe({
+        wav,
+        modelsDirectory: getStoragePaths(settings).models,
+        modelId: descriptor.id,
+        customModels: settings.customLocalModels,
+        language: settings.language,
+      });
+  }
+
+  /** Loads the active model into memory when dictations will need it, for the transcript or for drafts. */
   warmUp(): void {
     const settings = this.getSettings();
-    if (settings.transcriptionMode !== 'local' || !this.ready || this.downloadPromise) {
+    const needed = settings.transcriptionMode === 'local' || this.draftModel(settings) !== null;
+    if (!needed || !this.ready || this.downloadPromise) {
       return;
     }
     const descriptor: LocalModelDescriptor | undefined = findLocalModel(

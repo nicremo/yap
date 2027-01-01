@@ -84,6 +84,8 @@ export interface AppSettings {
   styleMode: StyleMode;
   customPlusVoice: CustomPlusVoice;
   enhancementLevel: EnhancementLevel;
+  /** Draft locally and polish on Fireworks while the user is still speaking. */
+  polishAhead: boolean;
   hotkey: HotkeyConfig;
   autoPaste: boolean;
   copyToClipboard: boolean;
@@ -148,7 +150,16 @@ export interface FocusInfo {
 export interface DictationMetrics {
   recordingMs: number;
   transcribeMs: number;
+  /** Time the dictation waited for its polish. Null when it was not polished. */
   rewriteMs: number | null;
+  /** From key release to the recording being ready to send. */
+  audioMs?: number;
+  /** Handing the text to the target app. */
+  deliveryMs?: number;
+  /** How polishing ahead went, and how many requests it took. */
+  ahead?: 'same' | 'merged' | 'repolished' | 'missed';
+  aheadReason?: string;
+  rewriteRequests?: number;
   /** From key release to the text arriving in the target app. */
   totalMs: number;
   uploadBytes: number | null;
@@ -179,6 +190,8 @@ export interface EngineState {
   fireworksKeySet: boolean;
   /** The selected polishing provider has a key. */
   rewriteKeySet: boolean;
+  /** The selected local model can draft for polishing ahead. */
+  canPolishAhead: boolean;
   localModelReady: boolean;
   localModelStatus: LocalModelStatus;
   localModelDownload: LocalModelDownload | null;
@@ -248,7 +261,7 @@ export interface KeyValidationResult {
 /* ── Recorder protocol between main and the overlay window ──────────────── */
 
 export type RecorderCommand =
-  | { type: 'start'; sessionId: number; encodeOpus: boolean }
+  | { type: 'start'; sessionId: number; encodeOpus: boolean; drafts: boolean }
   | { type: 'stop'; sessionId: number }
   | { type: 'cancel'; sessionId: number };
 
@@ -261,6 +274,17 @@ export interface RecordedAudio {
   durationMs: number;
   /** Loudest 50 ms window, RMS in 0..1. Used to skip silent recordings. */
   peakRms: number;
+}
+
+/** Audio for a local draft, sent while the recording is still running. */
+export interface DraftAudio {
+  sessionId: number;
+  /** Long recordings are drafted in pieces, split at pauses. */
+  segment: number;
+  /** 16 kHz mono PCM16 WAV of the piece so far. Null: nothing was said since the last draft. */
+  wav: ArrayBuffer | null;
+  /** The key is up: this is all there is. */
+  final: boolean;
 }
 
 export type RecorderEvent =

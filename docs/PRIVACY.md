@@ -7,7 +7,7 @@ Yap has no Yap account and no built-in usage analytics. Cloud mode still uses th
 | Feature | Destination and data |
 | --- | --- |
 | Cloud transcription | Groq receives the recording and transcription settings using your own API key. |
-| Cloud polishing | The provider you select, Groq or Fireworks, receives the transcript and the writing instructions, including your dictionary and correction rules. Fireworks never receives audio. This applies in local mode too if you enable polishing. |
+| Cloud polishing | The provider you select, Groq or Fireworks, receives the transcript and the writing instructions, including your dictionary and correction rules. Fireworks never receives audio. With "Polish while you speak", it also receives unfinished drafts of the dictation during recording, including words of a dictation you cancel. This applies in local mode too if you enable polishing. |
 | Key validation and model availability | Groq receives authenticated requests when checking a configured key and loading the available models. Fireworks receives one short test request when you save a key. |
 | Local model download | Catalog models are downloaded from Hugging Face (`onnx-community` for Whisper ONNX, `handy-computer` for Parakeet and Cohere GGUF builds). Custom URL downloads contact the HTTPS host you entered. |
 | Packaged-app update checks | Supported packaged builds check GitHub release metadata and may download an update. |

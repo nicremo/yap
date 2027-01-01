@@ -137,6 +137,7 @@ flowchart LR
 
 - **Recording starts on the first press.** It does not wait to decide between a hold and a double tap.
 - **Provider connections are prepared while you speak.** That covers transcription and polishing. Requests reuse Chromium's connection pool.
+- **Polishing can overlap with your speech.** With Fireworks and a local GGUF model for your language, the local model drafts along at every pause, on your computer. The draft's text is polished while you speak. The final transcript decides every word; when the draft was wrong in a way that cannot be merged safely, the final transcript is polished from scratch. Measure it with `scripts/bench-polish.mjs`.
 - **Polishing on Fireworks has a hard deadline.** About one second for a short dictation. If the answer is late, broken or cut off, the transcript is pasted as it is.
 - **Opus keeps uploads compact.** WAV is available as a fallback.
 - **A persistent native helper handles shortcuts and paste.** No new helper process for every dictation.

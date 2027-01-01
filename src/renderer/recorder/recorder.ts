@@ -1,4 +1,5 @@
 import { en, type Messages } from '../../shared/i18n/en';
+import { DraftSegmenter, type Draft } from './segmenter';
 import { encodeWav, IncrementalWav, mergeChunks, peakWindowRms, resample, TARGET_SAMPLE_RATE } from './wav';
 
 /* Runs on the audio thread. Collects samples into small blocks and hands
@@ -6,9 +7,9 @@ import { encodeWav, IncrementalWav, mergeChunks, peakWindowRms, resample, TARGET
    speakers, so recording never opens an output device. */
 const CAPTURE_WORKLET = `
 class YapCapture extends AudioWorkletProcessor {
-  constructor() {
+  constructor(options) {
     super();
-    this.block = new Float32Array(1024);
+    this.block = new Float32Array(options.processorOptions.blockSize);
     this.length = 0;
     this.port.onmessage = (event) => {
       if (event.data === 'flush') {
@@ -152,6 +153,8 @@ export interface RecordingResult {
  */
 export class AudioRecorder {
   onLevel: ((level: number) => void) | null = null;
+  /** Set before start() to get the audio so far at every pause, for a local draft. */
+  onDraft: ((draft: Draft) => void) | null = null;
 
   private stream: MediaStream | null = null;
   private context: AudioContext | null = null;
@@ -161,6 +164,7 @@ export class AudioRecorder {
   private opusChunks: Blob[] = [];
   private chunks: Float32Array[] = [];
   private localWav: IncrementalWav | null = null;
+  private segmenter: DraftSegmenter | null = null;
   private sampleRate = TARGET_SAMPLE_RATE;
   private starting: Promise<void> | null = null;
   private released = false;
@@ -190,6 +194,7 @@ export class AudioRecorder {
     this.context = context;
     this.sampleRate = context.sampleRate;
     if (!encodeOpus && this.sampleRate === TARGET_SAMPLE_RATE) this.localWav = new IncrementalWav();
+    if (this.onDraft && this.sampleRate === TARGET_SAMPLE_RATE) this.segmenter = new DraftSegmenter(this.onDraft);
 
     try {
       // Device lookup, module load and the microphone open all overlap.
@@ -207,11 +212,14 @@ export class AudioRecorder {
         numberOfOutputs: 0,
         channelCount: 1,
         channelCountMode: 'explicit',
+        // Small blocks let a draft react to a pause within 20 ms.
+        processorOptions: { blockSize: this.segmenter ? 320 : 1024 },
       });
       node.port.onmessage = (event: MessageEvent<{ type: string; samples?: Float32Array }>) => {
         if (event.data.type === 'samples' && event.data.samples) {
           if (this.localWav) this.localWav.append(event.data.samples);
           else this.chunks.push(event.data.samples);
+          this.segmenter?.append(event.data.samples);
           this.reportLevel(event.data.samples);
         }
       };
@@ -328,8 +336,14 @@ export class AudioRecorder {
       throw new MicrophoneNotStartedError();
     }
 
+    // Already quiet: the last word is in, so the last draft need not wait for the tail.
+    const segmenter = this.segmenter;
+    if (segmenter?.quiet) segmenter.finish();
     await sleep(TAIL_MS);
-    const [, opusBlob] = await Promise.all([this.flushWorklet(), this.stopMediaRecorder()]);
+    const flushed = this.flushWorklet().then(() => {
+      if (segmenter && !segmenter.complete) segmenter.finish();
+    });
+    const [, opusBlob] = await Promise.all([flushed, this.stopMediaRecorder()]);
     const sampleRate = this.sampleRate;
     const chunks = this.chunks;
     this.chunks = [];
@@ -352,6 +366,7 @@ export class AudioRecorder {
   /** Drops the recording without producing anything. */
   async cancel(): Promise<void> {
     this.localWav = null;
+    this.segmenter = null;
     this.chunks = [];
     this.opusChunks = [];
     await this.release();

@@ -8,6 +8,7 @@ import type {
   AppStatus,
   CorrectionEntry,
   DictionaryEntry,
+  DraftAudio,
   HistoryEntry,
   KeyValidationResult,
   PermissionKind,
@@ -97,6 +98,7 @@ const api = {
   /* Recorder protocol, used by the overlay window only. */
   onRecorderCommand: (listener: (command: RecorderCommand) => void) => subscribe('recorder:command', listener),
   sendRecorderEvent: (event: RecorderEvent) => ipcRenderer.send('recorder:event', event),
+  sendDraftAudio: (audio: DraftAudio) => ipcRenderer.send('recorder:draft', audio),
   sendRecordedAudio: (audio: RecordedAudio) => ipcRenderer.send('recorder:audio', audio),
 };
 

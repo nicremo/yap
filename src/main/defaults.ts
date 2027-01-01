@@ -28,6 +28,7 @@ export function createDefaultSettings(): AppSettings {
     styleMode: 'conversation',
     customPlusVoice: 'conversation',
     enhancementLevel: 'medium',
+    polishAhead: true,
     hotkey: process.platform === 'win32' ? DEFAULT_HOTKEY_WINDOWS : DEFAULT_HOTKEY,
     autoPaste: true,
     copyToClipboard: false,

@@ -1,0 +1,122 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import type { ResolvedStyle } from '../../src/main/app-rules';
+import type { PolishOutcome } from '../../src/main/dictation/pipeline';
+import { MAX_EARLY_REQUESTS, PolishAhead } from '../../src/main/dictation/polish-ahead';
+
+const STYLE: ResolvedStyle = { styleMode: 'conversation', enhancementLevel: 'none', polish: true };
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+const bytes = (text: string) => new TextEncoder().encode(text).buffer as ArrayBuffer;
+const tidy = (text: string) => `${text[0].toUpperCase()}${text.slice(1)}.`;
+
+/** Clips are their own transcript, and the "model" capitalises and adds a full stop. */
+function setup(overrides: { polish?: (text: string, signal: AbortSignal) => Promise<PolishOutcome>; style?: () => ResolvedStyle } = {}) {
+  const sent: string[] = [];
+  const signals: AbortSignal[] = [];
+  const ahead = new PolishAhead({
+    transcribe: async (wav) => new TextDecoder().decode(wav),
+    correct: (text) => text.replace(/jilmaz/g, 'Yilmaz'),
+    polish: async (text, _style, signal) => {
+      sent.push(text);
+      signals.push(signal);
+      return overrides.polish ? overrides.polish(text, signal) : { text: tidy(text), durationMs: 1 };
+    },
+    currentStyle: async () => overrides.style?.() ?? STYLE,
+    terms: ['Yilmaz'],
+  });
+  const say = async (text: string | null, { segment = 0, final = false } = {}) => {
+    ahead.add({ sessionId: 1, segment, wav: text === null ? null : bytes(text), final });
+    await settle();
+  };
+  return { ahead, sent, signals, say };
+}
+
+describe('PolishAhead', () => {
+  it('has the polish ready when the final transcript arrives', async () => {
+    const { ahead, sent, say } = setup();
+    await say('wir sehen uns morgen');
+    await say(null, { final: true });
+    const result = await ahead.finish('Wir sehen uns morgen', STYLE);
+    expect(result).toMatchObject({ text: 'Wir sehen uns morgen.', ahead: 'same', requests: 1 });
+    expect(sent).toEqual(['wir sehen uns morgen']);
+  });
+
+  it('lets the final transcript correct a misheard word and calls off the second request', async () => {
+    const { ahead, signals, say } = setup();
+    await say('wir sehen uns norgen', { final: true });
+    const result = await ahead.finish('Wir sehen uns morgen', STYLE);
+    expect(result).toMatchObject({ text: 'Wir sehen uns morgen.', ahead: 'merged' });
+    expect(signals.at(-1)?.aborted).toBe(true);
+  });
+
+  it('polishes the final transcript itself when the draft was something else', async () => {
+    const { ahead, say } = setup();
+    await say('ganz andere worte als gesagt', { final: true });
+    const result = await ahead.finish('das hier wurde wirklich diktiert heute', STYLE);
+    expect(result).toMatchObject({ text: 'Das hier wurde wirklich diktiert heute.', ahead: 'repolished' });
+  });
+
+  it('polishes the final transcript when there was no draft at all', async () => {
+    const { ahead } = setup();
+    expect(await ahead.finish('kurzer satz', STYLE)).toMatchObject({ text: 'Kurzer satz.', ahead: 'missed' });
+  });
+
+  it('starts over when the focus moved to an app with another rule', async () => {
+    const { ahead, sent, say } = setup();
+    await say('wir sehen uns', { final: true });
+    const result = await ahead.finish('wir sehen uns', { ...STYLE, styleMode: 'vibe-coding' });
+    expect(result.ahead).toBe('missed');
+    expect(sent).toHaveLength(2);
+  });
+
+  it('sends nothing ahead while an app is in front whose rule is off', async () => {
+    const { sent, say } = setup({ style: () => ({ ...STYLE, polish: false }) });
+    await say('geheim', { final: true });
+    expect(sent).toEqual([]);
+  });
+
+  it('never passes an unpolished draft off as polished', async () => {
+    let calls = 0;
+    const { ahead, say } = setup({
+      polish: async (text) => (++calls === 1 ? { text, durationMs: 1, notice: 'timed out' } : { text: tidy(text), durationMs: 1 }),
+    });
+    await say('wir sehen uns', { final: true });
+    expect(await ahead.finish('wir sehen uns', STYLE)).toMatchObject({ text: 'Wir sehen uns.', ahead: 'repolished' });
+  });
+
+  it('takes the fresh polish when it is faster than a stuck draft', async () => {
+    let calls = 0;
+    const { ahead, say } = setup({
+      polish: (text) => (++calls === 1 ? new Promise(() => undefined) : Promise.resolve({ text: tidy(text), durationMs: 1 })),
+    });
+    await say('wir sehen uns norgen', { final: true });
+    expect(await ahead.finish('wir sehen uns morgen', STYLE)).toMatchObject({ text: 'Wir sehen uns morgen.', ahead: 'repolished' });
+  });
+
+  it('joins the pieces of a long recording and applies corrections', async () => {
+    const { ahead, sent, say } = setup();
+    await say('erst frau jilmaz', { segment: 0 });
+    await say('dann der rest', { segment: 1, final: true });
+    expect(sent.at(-1)).toBe('erst frau Yilmaz dann der rest');
+    expect((await ahead.finish('Erst Frau Yilmaz dann der Rest', STYLE)).ahead).toBe('same');
+  });
+
+  it('caps what a dictation with many pauses can spend before the release', async () => {
+    const { sent, say } = setup();
+    for (let index = 1; index <= 12; index += 1) await say(Array.from({ length: index }, () => 'wort').join(' '));
+    expect(sent).toHaveLength(MAX_EARLY_REQUESTS);
+    await say(null, { final: true });
+    expect(sent).toHaveLength(MAX_EARLY_REQUESTS + 1);
+    expect(sent.at(-1)?.split(' ')).toHaveLength(12);
+  });
+
+  it('calls off an outdated request, and everything on cancel', async () => {
+    const never = vi.fn((_text: string, _signal: AbortSignal) => new Promise<PolishOutcome>(() => undefined));
+    const { ahead, signals, say } = setup({ polish: never });
+    await say('eins');
+    await say('eins zwei');
+    expect(signals.map((signal) => signal.aborted)).toEqual([true, false]);
+    ahead.dispose();
+    expect(signals.every((signal) => signal.aborted)).toBe(true);
+  });
+});

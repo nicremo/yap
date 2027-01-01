@@ -12,7 +12,7 @@ import {
 import { FireworksKeyField, GroqKeyField } from '../components/ApiKeyField';
 import { Icon } from '../components/Icon';
 import { LanguageRecommendedModels, LocalModelPicker } from '../components/LocalModelPicker';
-import { Button, Card, Field, Notice, Segmented } from '../components/ui';
+import { Button, Card, Field, Notice, Segmented, ToggleRow } from '../components/ui';
 import type { Page } from '../App';
 import { useT } from '../lib/i18n';
 import { useAction } from '../lib/store';
@@ -120,6 +120,12 @@ export function EnginePage({
           <div className="stack">
             <p className="muted">{t.engine.fireworksText(FIREWORKS_REWRITE_MODEL.label)}</p>
             <FireworksKeyField state={state} onState={onState} />
+            <ToggleRow
+              title={t.engine.polishAhead}
+              description={engine.canPolishAhead ? t.engine.polishAheadHint : t.engine.polishAheadNeedsModel}
+              checked={settings.polishAhead}
+              onChange={(polishAhead) => void update({ polishAhead })}
+            />
           </div>
         ) : (
           <RewriteModelField state={state} onChange={(rewriteModel) => void update({ rewriteModel })} />

@@ -16,8 +16,8 @@ import { loadAppRules } from './app-rules';
 import { sweepAudioStore } from './audio-store';
 import { DictationEngine } from './dictation/engine';
 import { loadCorrections, loadDictionary } from './dictionary';
-import { validateFireworksKey } from './fireworks';
-import { validateGroqKey } from './groq';
+import { setFireworksTransport, validateFireworksKey } from './fireworks';
+import { setGroqTransport, validateGroqKey } from './groq';
 import {
   loadGroqModelList,
   offeredRewriteModelIds,
@@ -73,6 +73,8 @@ const localModel = new LocalModelManager(
   () => patch({ engine: engineState() }),
 );
 
+declare const __YAP_BENCH__: boolean;
+
 /* ── State broadcasting ─────────────────────────────────────────────────── */
 
 function publicSettings(source: AppSettings): PublicSettings {
@@ -85,6 +87,7 @@ function engineState(): AppState['engine'] {
     groqKeySet: settings ? isGroqKeySet(settings) : false,
     fireworksKeySet: settings ? getFireworksApiKey(settings) !== null : false,
     rewriteKeySet: settings ? isRewriteKeySet(settings) : false,
+    canPolishAhead: settings ? localModel.canDraft : false,
     localModelReady: localModel.isReady,
     localModelStatus: localModel.activeModelStatus,
     localModelDownload: localModel.currentDownload,
@@ -473,6 +476,7 @@ const engine = new DictationEngine(
     },
     isLocalModelReady: () => localModel.isReady,
     getLocalModelStatus: () => localModel.activeModelStatus,
+    getDrafter: () => localModel.getDrafter(),
     getRecorder: async () => (await ensureOverlayWindow())?.webContents ?? null,
     setStatus,
     broadcastHistory: (history) => patch({ history }),
@@ -512,12 +516,15 @@ permissions.onChange((state) => {
   }
 });
 
-// End-to-end tests drive the hotkey from outside; never present in packaged builds.
-if (!app.isPackaged && process.env.YAP_E2E === '1') {
+// End-to-end tests and the latency benchmark drive the hotkey from outside. Packaged builds only have
+// this when they were built for the benchmark (YAP_BENCH=1), never in a release.
+if ((!app.isPackaged || __YAP_BENCH__) && process.env.YAP_E2E === '1') {
   (globalThis as { __yapE2E?: unknown }).__yapE2E = {
     hotkey: (type: 'down' | 'up') => engine.handleHotkey({ type }),
     ownTextFieldFocused,
     copyLast: () => engine.copyLastDictation(),
+    setGroqTransport,
+    setFireworksTransport,
   };
 }
 
@@ -552,6 +559,9 @@ async function updateSettings(updates: UpdateSettingsInput): Promise<AppState> {
     previous.storageDirectory !== settings.storageDirectory ||
     previous.localModel !== settings.localModel ||
     previous.transcriptionMode !== settings.transcriptionMode ||
+    previous.rewriteProvider !== settings.rewriteProvider ||
+    previous.enhancementEnabled !== settings.enhancementEnabled ||
+    previous.polishAhead !== settings.polishAhead ||
     previous.customLocalModels.length !== settings.customLocalModels.length
   ) {
     await localModel.refresh();

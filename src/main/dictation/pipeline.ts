@@ -155,6 +155,7 @@ export async function polish(options: {
   enhancementLevel: EnhancementLevel;
   dictionary: DictionaryEntry[];
   corrections: CorrectionEntry[];
+  signal?: AbortSignal;
 }): Promise<PolishOutcome> {
   const { settings, text } = options;
   if (!settings.enhancementEnabled || !text) {
@@ -177,6 +178,7 @@ export async function polish(options: {
     voice: settings.customPlusVoice,
     language: settings.language,
     dictionaryContext: buildDictionaryContext(options.dictionary, options.corrections),
+    signal: options.signal,
   });
 
   return { text: result.text, durationMs: Date.now() - startedAt, model: result.model, notice: result.notice };
