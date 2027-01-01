@@ -33,6 +33,7 @@ export function setFireworksTransport(transport: FetchLike, fallback: FetchLike 
 export function wrapFireworksTransport(wrap: (send: FetchLike) => FetchLike): void {
   fetchImpl = wrap(fetchImpl);
   secondFetchImpl = wrap(secondFetchImpl);
+  fallbackFetchImpl = wrap(fallbackFetchImpl);
 }
 
 export type FireworksErrorKind = 'auth' | 'credit' | 'rate-limit' | 'model' | 'network' | 'timeout' | 'server' | 'request';

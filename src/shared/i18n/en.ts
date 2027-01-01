@@ -248,7 +248,7 @@ export const en = {
     polishingProvider: 'Provider',
     polishAhead: 'Polish while you speak',
     polishAheadHint:
-      'Your local model drafts along on this computer and the draft is polished while you are still speaking. The text arrives almost as fast as without polishing. Uses more requests and keeps the local model in memory.',
+      'Your local model drafts along on this computer and the draft is polished while you are still speaking. The text arrives almost as fast as without polishing. Uses more requests and keeps the local model in memory. Fireworks gets unfinished text while you speak, also from dictations you cancel.',
     polishAheadNeedsModel:
       'Needs a local GGUF model for your language, such as Parakeet for German. Choose "On this computer" above to download and select one, then switch back. Until then polishing starts after the transcription.',
     fireworksText: (model: string) =>

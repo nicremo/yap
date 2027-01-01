@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { ResolvedStyle } from '../../src/main/app-rules';
 import type { PolishOutcome } from '../../src/main/dictation/pipeline';
-import { HEDGE_AFTER_MS, MAX_EARLY_REQUESTS, PolishAhead } from '../../src/main/dictation/polish-ahead';
+import { HEDGE_AFTER_MS, isDraftAudio, MAX_EARLY_REQUESTS, PolishAhead } from '../../src/main/dictation/polish-ahead';
 
 const STYLE: ResolvedStyle = { styleMode: 'conversation', enhancementLevel: 'none', polish: true };
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -10,12 +10,16 @@ const bytes = (text: string) => new TextEncoder().encode(text).buffer as ArrayBu
 const tidy = (text: string) => `${text[0].toUpperCase()}${text.slice(1)}.`;
 
 /** Clips are their own transcript, and the "model" capitalises and adds a full stop. */
-function setup(overrides: { polish?: (text: string, signal: AbortSignal) => Promise<PolishOutcome>; style?: () => ResolvedStyle } = {}) {
+function setup(overrides: { polish?: (text: string, signal: AbortSignal) => Promise<PolishOutcome>; style?: () => ResolvedStyle; wanted?: () => boolean; transcribe?: (text: string) => Promise<string> } = {}) {
   const sent: string[] = [];
   const signals: AbortSignal[] = [];
   const lanes: number[] = [];
   const ahead = new PolishAhead({
-    transcribe: async (wav) => new TextDecoder().decode(wav),
+    transcribe: async (wav) => {
+      const text = new TextDecoder().decode(wav);
+      return overrides.transcribe ? overrides.transcribe(text) : text;
+    },
+    wanted: () => overrides.wanted?.() ?? true,
     correct: (text) => text.replace(/jilmaz/g, 'Yilmaz'),
     polish: async (text, _style, signal, lane) => {
       lanes.push(lane);
@@ -32,6 +36,18 @@ function setup(overrides: { polish?: (text: string, signal: AbortSignal) => Prom
   };
   return { ahead, sent, signals, lanes, say };
 }
+
+describe('isDraftAudio', () => {
+  const audio = { sessionId: 1, segment: 0, wav: new ArrayBuffer(4), final: false };
+
+  it('only lets through what the recorder sends', () => {
+    expect(isDraftAudio(audio)).toBe(true);
+    expect(isDraftAudio({ ...audio, wav: null, final: true })).toBe(true);
+    for (const segment of [-1, 0.5, 2 ** 31, '0', undefined]) expect(isDraftAudio({ ...audio, segment })).toBe(false);
+    expect(isDraftAudio({ ...audio, wav: 'RIFF' })).toBe(false);
+    expect(isDraftAudio(null)).toBe(false);
+  });
+});
 
 describe('PolishAhead', () => {
   it('has the polish ready when the final transcript arrives', async () => {
@@ -75,6 +91,37 @@ describe('PolishAhead', () => {
     const { sent, say } = setup({ style: () => ({ ...STYLE, polish: false }) });
     await say('geheim', { final: true });
     expect(sent).toEqual([]);
+  });
+
+  it('asks for the app rule after drafting, not before', async () => {
+    let style = STYLE;
+    let drafted!: (text: string) => void;
+    const { sent, say } = setup({ style: () => style, transcribe: () => new Promise((resolve) => (drafted = resolve)) });
+    await say('geheim');
+    style = { ...STYLE, polish: false };
+    drafted('geheim');
+    await settle();
+    expect(sent).toEqual([]);
+  });
+
+  it('sends nothing more once the user changed the settings', async () => {
+    let wanted = true;
+    const { ahead, sent, say } = setup({ wanted: () => wanted });
+    await say('eins');
+    wanted = false;
+    await say('eins zwei', { final: true });
+    expect(sent).toEqual(['eins']);
+    await expect(ahead.finish('eins zwei', STYLE)).rejects.toThrow();
+    expect(sent).toEqual(['eins']);
+  });
+
+  it('does not repeat a failed request before the release', async () => {
+    const { ahead, lanes, say } = setup({ polish: async (text) => ({ text, durationMs: 1, notice: 'offline' }) });
+    await say('wir sehen uns');
+    expect(lanes).toEqual([0]);
+    await say(null, { final: true });
+    expect(lanes).toEqual([0, 1]);
+    ahead.dispose();
   });
 
   it('never passes an unpolished draft off as polished', async () => {

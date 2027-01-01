@@ -76,8 +76,11 @@ function loadClip(file) {
     levels.push(Math.sqrt(sum / frame));
   }
   const sorted = [...levels].sort((a, b) => a - b);
-  const threshold = Math.max(0.0025, sorted[Math.floor(sorted.length * 0.1)] * 2.5, sorted[Math.floor(sorted.length * 0.95)] * 0.08);
+  const loud = sorted[Math.floor(sorted.length * 0.95)];
+  // Capped like the live segmenter: a clip without a pause must not pass for noise.
+  const threshold = Math.max(0.0025, Math.min(sorted[Math.floor(sorted.length * 0.1)] * 2.5, loud * 0.25), loud * 0.08);
   const last = levels.findLastIndex((level) => level > threshold);
+  if (last < 0) throw new Error(`${file} is silent.`);
   const end = Math.min(pcm.length, (last + 1) * frame);
   return { name: path.basename(file, '.wav'), pcm: pcm.slice(0, end), ms: Math.round((end / RATE) * 1000) };
 }
@@ -96,7 +99,9 @@ mkdirSync(userData, { recursive: true });
 mkdirSync(storage, { recursive: true });
 const source = JSON.parse(readFileSync(path.join(options.profile, 'settings.json'), 'utf8'));
 symlinkSync(path.join(source.storageDirectory, 'models'), path.join(storage, 'models'));
-for (const file of ['dictionary.json', 'corrections.json']) copyFileSync(path.join(options.profile, file), path.join(userData, file));
+for (const file of ['dictionary.json', 'corrections.json']) {
+  if (existsSync(path.join(options.profile, file))) copyFileSync(path.join(options.profile, file), path.join(userData, file));
+}
 writeFileSync(
   path.join(userData, 'settings.json'),
   JSON.stringify({
@@ -245,14 +250,23 @@ async function dictate({ key, samples, clipMs, tail, state, settings }) {
   await bench.overlay.executeJavaScript(
     `window.__clip = new Int16Array(Uint8Array.from(atob(${JSON.stringify(samples)}), (c) => c.charCodeAt(0)).buffer); window.__clipStartedAt = 0; true`,
   );
-  if (state === 'cold') await bench.electron.session.defaultSession.closeAllConnections();
+  if (state === 'cold') {
+    const { session } = bench.electron;
+    await Promise.all([session.defaultSession, session.fromPartition('fireworks-second-connection')].map((one) => one.closeAllConnections()));
+  }
   await wait(150);
   bench.calls.length = 0;
 
   globalThis.__yapE2E.hotkey('down');
+  const pressedAt = Date.now();
   let startedAt = 0;
   while (!startedAt) {
     await wait(5);
+    const early = await bench.main.executeJavaScript('window.__done');
+    if (early?.phase === 'error' || Date.now() - pressedAt > 10_000) {
+      globalThis.__yapE2E.hotkey('up');
+      throw new Error(`The recording did not start: ${early?.title ?? 'no answer'} ${early?.detail ?? ''}`);
+    }
     startedAt = await bench.overlay.executeJavaScript('window.__clipStartedAt');
   }
   await wait(Math.max(0, startedAt + clipMs + tail - Date.now()));
@@ -262,7 +276,8 @@ async function dictate({ key, samples, clipMs, tail, state, settings }) {
   let done = null;
   while (!done && Date.now() - releasedAt < 20_000) {
     await wait(20);
-    done = await bench.main.executeJavaScript('window.__done');
+    const latest = await bench.main.executeJavaScript('window.__done');
+    if (latest && (latest.phase === 'error' || latest.at >= releasedAt)) done = latest;
   }
   await wait(300);
   const [entry] = (await bench.main.executeJavaScript('window.yap.getState()')).history;
@@ -338,6 +353,7 @@ try {
   while (!(await call(() => typeof process.getBuiltinModule === 'function' && Boolean(globalThis.__yapE2E)).catch(() => false))) await sleep(200);
   const ready = await call(install, options.real, options.answers && existsSync(options.answers) ? JSON.parse(readFileSync(options.answers, 'utf8')) : [], Boolean(options.answers));
   console.log(`${clips.length} clips, ${arms.join('/')}`, ready);
+  if (arms.some((arm) => arm !== 'none') && !ready.fireworksKey) throw new Error('This profile has no Fireworks key, so there is no polishing to measure.');
   await sleep(2_500); // The local model loads in the background.
 
   let turn = 0;

@@ -327,7 +327,11 @@ export class LocalModelManager {
   get canDraft(): boolean {
     const settings = this.getSettings();
     const descriptor = findLocalModel(settings.localModel, settings.customLocalModels);
-    return this.ready && descriptor?.engine === 'transcribe-gguf' && descriptor.languages.includes(settings.language);
+    if (!this.ready || descriptor?.engine !== 'transcribe-gguf') return false;
+    const { languages } = descriptor;
+    // Imported models do not always say what they speak. With auto-detect, a model for one language would mostly guess.
+    if (languages.includes('multilingual')) return true;
+    return settings.language ? languages.includes(settings.language) : languages.length > 1;
   }
 
   private draftModel(settings: AppSettings): LocalModelDescriptor | null {

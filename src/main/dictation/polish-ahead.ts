@@ -18,7 +18,25 @@ export interface PolishAheadDeps {
   polish(text: string, style: ResolvedStyle, signal: AbortSignal, lane: 0 | 1): Promise<PolishOutcome>;
   /** The style for the app in front right now. */
   currentStyle(): Promise<ResolvedStyle>;
+  /** False once the user changed a setting this dictation was started with, such as turning polishing off. */
+  wanted(): boolean;
   terms: string[];
+}
+
+/** More pieces than the longest recording can have. */
+const MAX_SEGMENTS = 200;
+
+/** Drafts come from a renderer, and the piece number ends up as an array index. */
+export function isDraftAudio(value: unknown): value is DraftAudio {
+  const audio = value as Partial<DraftAudio> | null | undefined;
+  return (
+    typeof audio?.sessionId === 'number' &&
+    Number.isInteger(audio.segment) &&
+    audio.segment! >= 0 &&
+    audio.segment! < MAX_SEGMENTS &&
+    typeof audio.final === 'boolean' &&
+    (audio.wav === null || audio.wav instanceof ArrayBuffer)
+  );
 }
 
 export type AheadResult = 'same' | 'merged' | 'repolished' | 'missed';
@@ -76,6 +94,10 @@ export class PolishAhead {
 
   constructor(private readonly deps: PolishAheadDeps) {}
 
+  private get wanted(): boolean {
+    return this.deps.wanted();
+  }
+
   /** A newer draft of a piece replaces one that is still waiting for the local model. */
   add(audio: DraftAudio): void {
     if (this.closed) return;
@@ -95,8 +117,6 @@ export class PolishAhead {
     try {
       for (let released: boolean | null = null; released !== this.released || this.queue.size > 0; ) {
         released = this.released;
-        const style = this.deps.currentStyle();
-        style.catch(() => undefined);
         while (this.queue.size > 0) {
           const segment = Math.min(...this.queue.keys());
           const wav = this.queue.get(segment)!;
@@ -107,7 +127,8 @@ export class PolishAhead {
         const text = this.deps.correct(this.pieces.filter(Boolean).join(' '));
         if (!text) continue;
         if (!this.released && (this.requests >= MAX_EARLY_REQUESTS || text.length > MAX_EARLY_CHARS)) continue;
-        this.start(text, await style);
+        // Asked only now: the user may have moved to an app whose rule is off while the model was busy.
+        this.start(text, await this.deps.currentStyle());
       }
     } catch (error) {
       console.warn('[yap] draft failed:', error instanceof Error ? error.message : error);
@@ -115,7 +136,7 @@ export class PolishAhead {
   }
 
   private start(text: string, style: ResolvedStyle): void {
-    if (this.closed || !style.polish) return;
+    if (this.closed || !style.polish || !this.wanted) return;
     const key = styleKey(style);
     if (this.job?.draft === text && this.job.styleKey === key) return;
     this.job?.controller.abort();
@@ -128,31 +149,39 @@ export class PolishAhead {
     };
   }
 
-  /** One request, and a second one when the first is slow. Takes the first answer that is a real polish. */
+  /**
+   * One request, and after the release a second one when the first is slow or
+   * failed. Takes the first answer that is a real polish.
+   */
   private async polishHedged(text: string, style: ResolvedStyle, controller: AbortController): Promise<PolishOutcome> {
     const request = async (lane: 0 | 1): Promise<PolishOutcome> => {
+      if (!this.wanted) throw new Error('the settings changed');
       this.requests += 1;
       const outcome = await this.deps.polish(text, style, controller.signal, lane);
       if (outcome.notice) throw new Unpolished(outcome);
       return outcome;
     };
     const first = request(0);
-    first.catch(() => undefined);
-    const slow = Symbol('slow');
-    const winner = await Promise.race([first.catch(() => slow), Promise.all([settled(HEDGE_AFTER_MS), this.whenReleased]).then(() => slow)]);
-    if (typeof winner !== 'symbol') return winner;
+    const failed = new Promise<void>((resolve) => first.catch(() => resolve()));
+    const overdue = Promise.all([Promise.race([failed, settled(HEDGE_AFTER_MS)]), this.whenReleased]).then(() => null);
+    const winner = await Promise.race([first.catch(() => overdue), overdue]);
+    if (winner) return winner;
     if (controller.signal.aborted) return first;
     try {
       return await Promise.any([first, request(1)]);
     } catch (error) {
-      const failed = (error as AggregateError).errors.find((reason) => reason instanceof Unpolished) as Unpolished | undefined;
-      if (failed) return failed.outcome;
+      const refused = (error as AggregateError).errors.find((reason) => reason instanceof Unpolished) as Unpolished | undefined;
+      if (refused) return refused.outcome;
       throw error;
     }
   }
 
-  /** The polished final transcript. Falls back to polishing it from scratch, never to leaving it as it is. */
+  /**
+   * The polished final transcript. Falls back to polishing it from scratch,
+   * never to leaving it as it is. Throws when the settings changed meanwhile.
+   */
   async finish(final: string, style: ResolvedStyle): Promise<AheadOutcome> {
+    if (!this.wanted) throw new Error('the settings changed');
     const startedAt = Date.now();
     const done = (outcome: PolishOutcome, ahead: AheadResult, reason?: string): AheadOutcome => ({
       ...outcome,

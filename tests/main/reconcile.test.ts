@@ -99,6 +99,16 @@ describe('carrying a polish over to the final transcript', () => {
     expect(text({ ...input, polished: 'Lena möchte 5 davon, ich 8.', final: 'Lena möchte fünf davon, ich acht' })).toBe('Lena möchte 5 davon, ich 8.');
   });
 
+  it('never loses a minus sign', () => {
+    expect(canonical('-5')).not.toBe(canonical('5'));
+    expect(text({ draft: 'die temperatur ist 5 grad', final: 'Die Temperatur ist -5 Grad.', polished: 'Die Temperatur ist 5 Grad.' })).toBe('Die Temperatur ist -5 Grad.');
+  });
+
+  it('takes the end of the sentence from the final transcript along with a corrected word', () => {
+    expect(text({ draft: 'wir treffen uns montag?', final: 'Wir treffen uns Mittwoch.', polished: 'Wir treffen uns Montag?' })).toBe('Wir treffen uns Mittwoch.');
+    expect(text({ draft: 'wir treffen uns montag, dann essen wir', final: 'Wir treffen uns Mittwoch. Dann essen wir.', polished: 'Wir treffen uns Montag, dann essen wir.' })).toMatch(/^conflict/);
+  });
+
   it('takes acronyms from the final transcript', () => {
     expect(text({ draft: 'die api, und die sms', final: 'die API und die SMS', polished: 'Die api und die sms.' })).toBe('Die API und die SMS.');
   });

@@ -84,6 +84,7 @@ let focusQueries: number;
 /** null: no Yap window has focus. */
 let ownTextField: boolean | null;
 let engine: DictationEngine;
+let drafter: ((wav: Uint8Array) => Promise<string>) | null;
 
 const NOTES: FocusInfo = { appName: 'Notes', bundleIdentifier: 'com.apple.Notes', processIdentifier: 42 };
 const SLACK: FocusInfo = { appName: 'Slack', bundleIdentifier: 'com.tinyspeck.slackmacgap', processIdentifier: 77 };
@@ -125,6 +126,7 @@ beforeEach(() => {
   focusNow = NOTES;
   focusQueries = 0;
   ownTextField = null;
+  drafter = null;
   rulesState.rules = [];
   historyState.entries = [];
 
@@ -166,6 +168,7 @@ beforeEach(() => {
       getPermissions: () => permissions,
       requestMicrophone: () => undefined,
       isLocalModelReady: () => true,
+      getDrafter: () => drafter,
       getRecorder: async () => recorder,
       setStatus: (status) => statuses.push(status),
       broadcastHistory: () => undefined,
@@ -474,6 +477,42 @@ describe('DictationEngine', () => {
     engine.handleHotkey({ type: 'down' });
     await flush();
     expect(commands.filter((command) => command.type === 'start')).toHaveLength(2);
+  });
+});
+
+describe('polishing ahead', () => {
+  beforeEach(() => {
+    settings = { ...settings, rewriteProvider: 'fireworks', fireworksApiKeyEncrypted: 'cipher' };
+    drafter = async () => 'hallo welt';
+  });
+
+  const speak = async () => {
+    engine.handleHotkey({ type: 'down' });
+    await waitFor(() => commands.length === 1);
+    engine.handleDraftAudio({ sessionId: 1, segment: 0, wav: new ArrayBuffer(4), final: false });
+    await waitFor(() => pipeline.polish.mock.calls.length === 1);
+    now += 1_200;
+  };
+
+  it('pastes the polish that was made while the user spoke', async () => {
+    await speak();
+    engine.handleHotkey({ type: 'up' });
+    await waitFor(() => pasted.length === 1);
+    expect(pasted[0].text).toBe('hallo welt!');
+    expect(pipeline.polish).toHaveBeenCalledTimes(1);
+  });
+
+  it('throws it away when polishing is switched off before the release', async () => {
+    await speak();
+    settings = { ...settings, enhancementEnabled: false };
+    engine.handleDraftAudio({ sessionId: 1, segment: 0, wav: new ArrayBuffer(4), final: false });
+    await flush();
+    expect(pipeline.polish).toHaveBeenCalledTimes(1);
+    engine.handleHotkey({ type: 'up' });
+    await waitFor(() => pasted.length === 1);
+    // The real polish() hands the text back untouched with these settings.
+    expect(pipeline.polish).toHaveBeenCalledTimes(2);
+    expect(pipeline.polish.mock.lastCall?.[0]).toMatchObject({ text: 'hallo welt', settings: { enhancementEnabled: false } });
   });
 });
 

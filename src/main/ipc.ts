@@ -20,6 +20,7 @@ import type {
 import { addAppRule, removeAppRule, updateAppRule } from './app-rules';
 import { addCorrection, addDictionaryEntry, removeCorrection, removeDictionaryEntry } from './dictionary';
 import type { DictationEngine } from './dictation/engine';
+import { isDraftAudio } from './dictation/polish-ahead';
 import { clearHistory, loadHistory, removeHistoryEntry } from './history';
 import { t } from './i18n';
 import { deleteAudioRecording, resolveAudioPath } from './audio-store';
@@ -230,7 +231,7 @@ export function registerIpcHandlers(controller: IpcController): void {
     }
   });
   ipcMain.on('recorder:draft', (event: IpcMainEvent, payload: DraftAudio) => {
-    if (controller.isRecorder(event.sender) && payload && typeof payload.sessionId === 'number') {
+    if (controller.isRecorder(event.sender) && isDraftAudio(payload)) {
       controller.engine.handleDraftAudio(payload);
     }
   });

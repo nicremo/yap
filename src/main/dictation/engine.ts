@@ -96,6 +96,9 @@ interface DeliverySlot {
 
 type Delivery = DeliveryOutcome;
 
+/** Work done ahead with other values of these is void. */
+const AHEAD_SETTINGS = ['polishAhead', 'rewriteProvider', 'fireworksApiKeyEncrypted', 'language', 'customPlusVoice'] as const;
+
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
@@ -288,6 +291,10 @@ export class DictationEngine {
     return new PolishAhead({
       transcribe: transcribeDraft,
       correct: (text) => applyCorrections(text, corrections),
+      wanted: () => {
+        const live = this.host.getSettings();
+        return live.enhancementEnabled && AHEAD_SETTINGS.every((key) => live[key] === settings[key]);
+      },
       polish: (text, style, signal, lane) =>
         polish({
           settings,
@@ -299,8 +306,11 @@ export class DictationEngine {
           signal,
           lane,
         }),
-      currentStyle: async () =>
-        resolveStyleForApp(await this.focusAtRelease(), rules, settings.styleMode, settings.enhancementLevel),
+      currentStyle: async () => {
+        const focus = await this.focusAtRelease();
+        const live = this.host.getSettings();
+        return resolveStyleForApp(focus, rules, live.styleMode, live.enhancementLevel);
+      },
       terms: [...dictionary.map((entry) => entry.word), ...corrections.map((entry) => entry.to)],
     });
   }
@@ -452,7 +462,9 @@ export class DictationEngine {
     const focus = await focusPromise;
     const style = resolveStyleForApp(focus, rules, settings.styleMode, settings.enhancementLevel);
 
-    if (settings.enhancementEnabled && style.polish && isRewriteKeySet(settings)) {
+    // Polishing switched off while the transcription ran counts for this dictation too.
+    const live = this.host.getSettings();
+    if (live.enhancementEnabled && style.polish && isRewriteKeySet(live)) {
       job.phase = 'rewriting';
       job.preview = corrected;
       this.publishStatus();
@@ -460,18 +472,20 @@ export class DictationEngine {
     // Off in Style stops polishing everywhere (polish() checks it); an app
     // rule set to Off stops it for that app.
     const ahead = this.aheads.get(audio.sessionId);
+    const polishNow = () =>
+      polish({
+        settings: this.host.getSettings(),
+        text: corrected,
+        styleMode: style.styleMode,
+        enhancementLevel: style.enhancementLevel,
+        dictionary,
+        corrections,
+      });
     const polished: PolishOutcome & Partial<AheadOutcome> = !style.polish
       ? { text: corrected, durationMs: null }
       : ahead
-        ? await ahead.finish(corrected, style)
-        : await polish({
-            settings,
-            text: corrected,
-            styleMode: style.styleMode,
-            enhancementLevel: style.enhancementLevel,
-            dictionary,
-            corrections,
-          });
+        ? await ahead.finish(corrected, style).catch(polishNow)
+        : await polishNow();
 
     job.phase = 'pasting';
     job.preview = polished.text;

@@ -241,7 +241,7 @@ export const de: Messages = {
     polishingProvider: 'Anbieter',
     polishAhead: 'Schon beim Sprechen überarbeiten',
     polishAheadHint:
-      'Dein lokales Modell schreibt auf diesem Computer einen Entwurf mit, der schon während des Sprechens überarbeitet wird. Der Text kommt fast so schnell wie ohne Feinschliff. Braucht mehr Anfragen und hält das lokale Modell im Arbeitsspeicher.',
+      'Dein lokales Modell schreibt auf diesem Computer einen Entwurf mit, der schon während des Sprechens überarbeitet wird. Der Text kommt fast so schnell wie ohne Feinschliff. Braucht mehr Anfragen und hält das lokale Modell im Arbeitsspeicher. Fireworks bekommt schon beim Sprechen unfertigen Text, auch von Diktaten, die du abbrichst.',
     polishAheadNeedsModel:
       'Braucht ein lokales GGUF-Modell für deine Sprache, für Deutsch zum Beispiel Parakeet. Stell oben auf lokal um, lade und wähle dort eines und stell wieder zurück. Bis dahin beginnt der Feinschliff nach der Transkription.',
     fireworksText: (model) =>

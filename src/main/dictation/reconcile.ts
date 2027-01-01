@@ -64,7 +64,8 @@ export function canonical(token: string): string {
   const core = symbols.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
   if (ALIASES[core]) return ALIASES[core];
   if (/^\d/.test(core)) {
-    return core
+    const sign = /^[^\p{L}\p{N}]*[-−]\d/u.test(symbols) ? '-' : '';
+    return sign + core
       .replace(/^(\d{1,2})[.:](\d{2})$/, '$1:$2')
       .replace(/(\d)\.(?=\d{3}(?!\d))/g, '$1')
       .replace(/[\s\u202f'-]/g, '');
@@ -429,6 +430,15 @@ export function reconcile({ draft, polished, final, level, terms, numberRule = f
 
     const appended = replaced.length === 0 && pStart > 0 && pStart === p.length;
     let ending = closing;
+    if (level === 'none' || level === 'soft') {
+      // Same rule as adoptPunctuation: a mark the model left alone yields to the final transcript's.
+      const drafted = d[aEnd - 1]?.raw.match(TRAILING)?.[0];
+      const spoken = words.at(-1)!.raw.match(TRAILING)?.[0];
+      if (closing && spoken && closing === drafted && spoken !== closing && /[.!?]/.test(spoken + closing)) {
+        if (pEnd !== p.length || bEnd !== f.length) return { kind: 'conflict', reason: 'sentence boundary' };
+        if (/^[.!?]$/.test(spoken)) ending = spoken;
+      }
+    }
     if (replaced.length === 0) {
       // Words the draft missed. At the very end they belong before the full stop.
       const open = previous.match(TRAILING)?.[0] ?? '';
