@@ -5,6 +5,7 @@ import type {
   AppRule,
   AppSettings,
   AppState,
+  DraftAudio,
   EnhancementLevel,
   RuleLevel,
   KeyValidationResult,
@@ -19,6 +20,7 @@ import type {
 import { addAppRule, removeAppRule, updateAppRule } from './app-rules';
 import { addCorrection, addDictionaryEntry, removeCorrection, removeDictionaryEntry } from './dictionary';
 import type { DictationEngine } from './dictation/engine';
+import { isDraftAudio } from './dictation/polish-ahead';
 import { clearHistory, loadHistory, removeHistoryEntry } from './history';
 import { t } from './i18n';
 import { deleteAudioRecording, resolveAudioPath } from './audio-store';
@@ -32,6 +34,8 @@ export interface IpcController {
   updateSettings(updates: UpdateSettingsInput): Promise<AppState>;
   saveGroqKey(key: string): Promise<{ result: KeyValidationResult; state: AppState }>;
   clearGroqKey(): Promise<AppState>;
+  saveFireworksKey(key: string): Promise<{ result: KeyValidationResult; state: AppState }>;
+  clearFireworksKey(): Promise<AppState>;
   downloadLocalModel(modelId?: string): Promise<AppState>;
   cancelLocalModelDownload(): Promise<AppState>;
   deleteLocalModel(modelId: string): Promise<AppState>;
@@ -94,6 +98,8 @@ export function registerIpcHandlers(controller: IpcController): void {
 
   handle('groq:saveKey', (_event, key: unknown) => controller.saveGroqKey(requireString(key, 'the API key')));
   handle('groq:clearKey', () => controller.clearGroqKey());
+  handle('fireworks:saveKey', (_event, key: unknown) => controller.saveFireworksKey(requireString(key, 'the API key')));
+  handle('fireworks:clearKey', () => controller.clearFireworksKey());
   handle('local:download', (_event, modelId?: unknown) => {
     if (modelId !== undefined && typeof modelId !== 'string') {
       throw new Error('Expected a string for the model id.');
@@ -222,6 +228,11 @@ export function registerIpcHandlers(controller: IpcController): void {
   ipcMain.on('recorder:event', (event: IpcMainEvent, payload: RecorderEvent) => {
     if (controller.isRecorder(event.sender) && payload && typeof payload.sessionId === 'number') {
       controller.engine.handleRecorderEvent(payload);
+    }
+  });
+  ipcMain.on('recorder:draft', (event: IpcMainEvent, payload: DraftAudio) => {
+    if (controller.isRecorder(event.sender) && isDraftAudio(payload)) {
+      controller.engine.handleDraftAudio(payload);
     }
   });
   ipcMain.on('recorder:audio', (event: IpcMainEvent, payload: RecordedAudio) => {

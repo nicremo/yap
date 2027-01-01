@@ -42,6 +42,7 @@ function useRecorderHost(onLevel: (level: number) => void, t: Messages): void {
         recorder.onLevel = (level) => {
           if (latestSession === sessionId) levelRef.current(level);
         };
+        if (command.drafts) recorder.onDraft = (draft) => window.yap.sendDraftAudio({ sessionId, ...draft });
         recorder.start(command.encodeOpus).then(
           () => window.yap.sendRecorderEvent({ type: 'started', sessionId }),
           (error: unknown) => {

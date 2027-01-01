@@ -50,6 +50,12 @@ export const session = {
   defaultSession: {
     preconnect: () => undefined,
   },
+  fromPartition: () => ({
+    preconnect: () => undefined,
+    fetch: async () => {
+      throw new Error('fetch is not available in tests; use setFireworksTransport.');
+    },
+  }),
 };
 
 export const systemPreferences = {

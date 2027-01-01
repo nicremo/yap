@@ -23,6 +23,8 @@ export type EnhancementLevel = 'none' | 'soft' | 'medium' | 'high';
 export type StyleMode = 'conversation' | 'vibe-coding' | 'custom-plus';
 export type CustomPlusVoice = 'conversation' | 'developer';
 export type TranscriptionMode = 'cloud' | 'local';
+/** Who polishes the transcript. Independent of where it was transcribed. */
+export type RewriteProvider = 'groq' | 'fireworks';
 /** System follows the macOS appearance. */
 export type ThemePreference = 'system' | 'light' | 'dark';
 export type CloudTranscriptionModel = 'whisper-large-v3' | 'whisper-large-v3-turbo';
@@ -74,11 +76,16 @@ export interface AppSettings {
   /** ISO-639-1 code, empty string means auto-detect. */
   language: string;
   groqApiKeyEncrypted: string;
+  fireworksApiKeyEncrypted: string;
   enhancementEnabled: boolean;
+  rewriteProvider: RewriteProvider;
+  /** The Groq model. Fireworks has a single one. */
   rewriteModel: string;
   styleMode: StyleMode;
   customPlusVoice: CustomPlusVoice;
   enhancementLevel: EnhancementLevel;
+  /** Draft locally and polish on Fireworks while the user is still speaking. */
+  polishAhead: boolean;
   hotkey: HotkeyConfig;
   autoPaste: boolean;
   copyToClipboard: boolean;
@@ -96,8 +103,8 @@ export interface AppSettings {
   customLocalModels: CustomLocalModelEntry[];
 }
 
-/** Settings as the renderer sees them: the encrypted key never leaves main. */
-export type PublicSettings = Omit<AppSettings, 'groqApiKeyEncrypted'>;
+/** Settings as the renderer sees them: the encrypted keys never leave main. */
+export type PublicSettings = Omit<AppSettings, 'groqApiKeyEncrypted' | 'fireworksApiKeyEncrypted'>;
 
 /** Why the shortcut listener is not running. The UI words it in the current language. */
 export type HotkeyErrorCode =
@@ -143,7 +150,16 @@ export interface FocusInfo {
 export interface DictationMetrics {
   recordingMs: number;
   transcribeMs: number;
+  /** Time the dictation waited for its polish. Null when it was not polished. */
   rewriteMs: number | null;
+  /** From key release to the recording being ready to send. */
+  audioMs?: number;
+  /** Handing the text to the target app. */
+  deliveryMs?: number;
+  /** How polishing ahead went, and how many requests it took. */
+  ahead?: 'same' | 'merged' | 'repolished' | 'missed';
+  aheadReason?: string;
+  rewriteRequests?: number;
   /** From key release to the text arriving in the target app. */
   totalMs: number;
   uploadBytes: number | null;
@@ -171,6 +187,11 @@ export interface LocalModelDownload {
 
 export interface EngineState {
   groqKeySet: boolean;
+  fireworksKeySet: boolean;
+  /** The selected polishing provider has a key. */
+  rewriteKeySet: boolean;
+  /** The selected local model can draft for polishing ahead. */
+  canPolishAhead: boolean;
   localModelReady: boolean;
   localModelStatus: LocalModelStatus;
   localModelDownload: LocalModelDownload | null;
@@ -240,7 +261,7 @@ export interface KeyValidationResult {
 /* ── Recorder protocol between main and the overlay window ──────────────── */
 
 export type RecorderCommand =
-  | { type: 'start'; sessionId: number; encodeOpus: boolean }
+  | { type: 'start'; sessionId: number; encodeOpus: boolean; drafts: boolean }
   | { type: 'stop'; sessionId: number }
   | { type: 'cancel'; sessionId: number };
 
@@ -253,6 +274,17 @@ export interface RecordedAudio {
   durationMs: number;
   /** Loudest 50 ms window, RMS in 0..1. Used to skip silent recordings. */
   peakRms: number;
+}
+
+/** Audio for a local draft, sent while the recording is still running. */
+export interface DraftAudio {
+  sessionId: number;
+  /** Long recordings are drafted in pieces, split at pauses. */
+  segment: number;
+  /** 16 kHz mono PCM16 WAV of the piece so far. Null: nothing was said since the last draft. */
+  wav: ArrayBuffer | null;
+  /** The key is up: this is all there is. */
+  final: boolean;
 }
 
 export type RecorderEvent =

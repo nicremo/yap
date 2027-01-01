@@ -43,7 +43,7 @@ async function startPreview() {
       hotkeyActive: true, hotkeyError: null, nativePermissionsRequired: true,
     },
     engine: {
-      groqKeySet: true, localModelReady: false, localModelDownload: null,
+      groqKeySet: true, fireworksKeySet: false, rewriteKeySet: true, canPolishAhead: false, localModelReady: false, localModelDownload: null,
       rewriteModelIds: ['openai/gpt-oss-20b', 'openai/gpt-oss-120b'],
     },
     dictionary: [], corrections: [], appRules: [], history: [],

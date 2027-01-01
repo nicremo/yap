@@ -1,5 +1,5 @@
 import { BUILTIN_LOCAL_MODELS, DEFAULT_LOCAL_MODEL_ID, type LocalModelDescriptor } from './local-models';
-import type { CloudTranscriptionModel, LocalModelId } from './types';
+import type { CloudTranscriptionModel, LocalModelId, RewriteProvider } from './types';
 
 export const DEFAULT_CLOUD_MODEL: CloudTranscriptionModel = 'whisper-large-v3';
 export const DEFAULT_LOCAL_MODEL: LocalModelId = DEFAULT_LOCAL_MODEL_ID;
@@ -48,6 +48,23 @@ export const REWRITE_MODELS: ReadonlyArray<RewriteModelOption> = [
   },
 ];
 
+/** The one Fireworks model Yap uses: tuned for latency, and a faithful rewrite needs no thinking. */
+export const FIREWORKS_REWRITE_MODEL: RewriteModelOption = {
+  id: 'accounts/fireworks/routers/deepseek-v4p1-flash-1214-ultrafast',
+  label: 'DeepSeek V4.1 Flash 1214 Ultra-fast',
+  preview: true,
+  params: { reasoning_effort: 'none' },
+};
+
+export const REWRITE_PROVIDERS: ReadonlyArray<{ id: RewriteProvider; label: string }> = [
+  { id: 'groq', label: 'Groq' },
+  { id: 'fireworks', label: 'Fireworks' },
+];
+
+export function rewriteProviderLabel(id: RewriteProvider): string {
+  return REWRITE_PROVIDERS.find((provider) => provider.id === id)?.label ?? id;
+}
+
 export function findRewriteModel(id: string): RewriteModelOption | undefined {
   return REWRITE_MODELS.find((model) => model.id === id);
 }
@@ -77,3 +94,4 @@ export const LANGUAGES: ReadonlyArray<{ code: string; label: string }> = [
 ];
 
 export const GROQ_CONSOLE_URL = 'https://console.groq.com/keys';
+export const FIREWORKS_CONSOLE_URL = 'https://app.fireworks.ai/settings/users/api-keys';

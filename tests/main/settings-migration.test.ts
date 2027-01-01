@@ -65,7 +65,6 @@ describe('migrateSettings', () => {
     for (const key of [
       'openaiApiKeyEncrypted',
       'openrouterApiKeyEncrypted',
-      'fireworksApiKeyEncrypted',
       'ollamaBaseUrl',
       'textModel',
       'rewriteMode',

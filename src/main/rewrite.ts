@@ -1,5 +1,6 @@
-import type { CustomPlusVoice, EnhancementLevel, StyleMode } from '../shared/types';
-import { DEFAULT_REWRITE_MODEL, findRewriteModel } from '../shared/models';
+import type { CustomPlusVoice, EnhancementLevel, RewriteProvider, StyleMode } from '../shared/types';
+import { DEFAULT_REWRITE_MODEL, findRewriteModel, FIREWORKS_REWRITE_MODEL } from '../shared/models';
+import { chatWithFireworks, fireworksDeadlineMs } from './fireworks';
 import { chatWithGroq, isModelUnavailableError, type ChatResult } from './groq';
 import { markRewriteModelUnavailable, resolveRewriteModel } from './groq-models';
 import { t } from './i18n';
@@ -56,7 +57,10 @@ export function estimateMaxTokens(text: string): number {
 }
 
 export interface RewriteInput {
+  provider: RewriteProvider;
+  /** The key of that provider. */
   apiKey: string;
+  /** Groq only. */
   model: string;
   text: string;
   style: StyleMode;
@@ -65,6 +69,8 @@ export interface RewriteInput {
   language: string;
   dictionaryContext: string;
   signal?: AbortSignal;
+  /** Fireworks only: a second attempt goes over a connection of its own. */
+  lane?: 0 | 1;
 }
 
 export interface RewriteOutput {
@@ -84,20 +90,36 @@ export async function rewriteText(input: RewriteInput): Promise<RewriteOutput> {
     customPlusVoice: input.voice,
   });
 
-  const request = (model: string): Promise<ChatResult> =>
-    chatWithGroq({
+  const userMessage = getRewriteUserMessage(input.style, input.text);
+  const maxTokens = estimateMaxTokens(input.text);
+  const viaFireworks = input.provider === 'fireworks';
+
+  const request = (model: string): Promise<ChatResult> => {
+    if (viaFireworks) {
+      return chatWithFireworks({
+        apiKey: input.apiKey,
+        systemPrompt,
+        userMessage,
+        maxTokens,
+        timeoutMs: fireworksDeadlineMs(input.text.length),
+        signal: input.signal,
+        lane: input.lane,
+      });
+    }
+    return chatWithGroq({
       apiKey: input.apiKey,
       model,
       systemPrompt,
-      userMessage: getRewriteUserMessage(input.style, input.text),
-      maxTokens: estimateMaxTokens(input.text),
+      userMessage,
+      maxTokens,
       extraParams: findRewriteModel(model)?.params,
       timeoutMs: 10_000 + Math.ceil(input.text.length / 1_000) * 2_000,
       signal: input.signal,
     });
+  };
 
   // A model known to be unavailable is skipped without a failed round trip.
-  let model = resolveRewriteModel(input.model);
+  let model = viaFireworks ? FIREWORKS_REWRITE_MODEL.id : resolveRewriteModel(input.model);
   let notice: string | undefined;
 
   try {

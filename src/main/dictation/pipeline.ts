@@ -10,7 +10,7 @@ import { GroqError, transcribeWithGroq } from '../groq';
 import { t } from '../i18n';
 import { getDefaultLocalEngineRegistry, type LocalEngineRegistry } from '../local-engines/registry';
 import { rewriteText } from '../rewrite';
-import { getGroqApiKey } from '../secrets';
+import { getGroqApiKey, getRewriteApiKey } from '../secrets';
 import { getStoragePaths } from '../storage';
 
 export class NothingHeardError extends Error {
@@ -155,19 +155,22 @@ export async function polish(options: {
   enhancementLevel: EnhancementLevel;
   dictionary: DictionaryEntry[];
   corrections: CorrectionEntry[];
+  signal?: AbortSignal;
+  lane?: 0 | 1;
 }): Promise<PolishOutcome> {
   const { settings, text } = options;
   if (!settings.enhancementEnabled || !text) {
     return { text, durationMs: null };
   }
 
-  const apiKey = getGroqApiKey(settings);
+  const apiKey = getRewriteApiKey(settings);
   if (!apiKey) {
     return { text, durationMs: null };
   }
 
   const startedAt = Date.now();
   const result = await rewriteText({
+    provider: settings.rewriteProvider,
     apiKey,
     model: settings.rewriteModel,
     text,
@@ -176,6 +179,8 @@ export async function polish(options: {
     voice: settings.customPlusVoice,
     language: settings.language,
     dictionaryContext: buildDictionaryContext(options.dictionary, options.corrections),
+    signal: options.signal,
+    lane: options.lane,
   });
 
   return { text: result.text, durationMs: Date.now() - startedAt, model: result.model, notice: result.notice };

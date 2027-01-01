@@ -36,14 +36,14 @@ Dictation should be something you can use, inspect and make your own.
 
 - **Free and open source.** MIT licensed. No Yap subscription, paid feature gate or Yap account.
 - **Type with your voice across apps.** Hold your shortcut to talk and release to paste. Double tap for hands-free dictation.
-- **Fast cloud transcription.** Groq runs Whisper Large v3 or Large v3 Turbo, with optional text cleanup through its language models.
+- **Fast cloud transcription.** Groq runs Whisper Large v3 or Large v3 Turbo, with optional text cleanup through its language models or through Fireworks.
 - **An offline option.** Run local Whisper (ONNX), Parakeet primeLine (German GGUF) or Cohere Transcribe 2 (GGUF) models on your own computer after downloading or importing a model file. Leave cloud polishing off to keep dictation local.
 - **Your words, your style.** Conversation and coding styles, custom instructions, a personal dictionary, corrections and per-app rules.
 - **A clipboard that stays yours.** Automatic paste restores the previous clipboard by default. Keep dictated text on it only when you choose to.
 - **English and German interface.** Light, dark and system appearance. Dictation language is configured separately from the interface.
 - **Visible timing.** The app reports transcription, cleanup and delivery timing for your own dictations.
 
-Yap is an independent project. It is not affiliated with Wispr Flow, Superwhisper or Groq. It offers the core desktop dictation workflow; it does not claim feature-for-feature parity with every competing product.
+Yap is an independent project. It is not affiliated with Wispr Flow, Superwhisper, Groq or Fireworks. It offers the core desktop dictation workflow; it does not claim feature-for-feature parity with every competing product.
 
 ## Free means free software
 
@@ -53,7 +53,7 @@ Yap is an independent project. It is not affiliated with Wispr Flow, Superwhispe
 | --- | --- | --- |
 | Groq cloud | Your own Groq account and API key | Can run on Groq's free tier within its limits. Audio is sent directly to Groq. Paid API plans can incur charges. |
 | Local models | Download a catalog model once, or import a local `.gguf` speech model | No API bill for transcription. Downloads come from Hugging Face (or your own HTTPS URL); inference runs offline in your storage folder. |
-| Optional cloud polishing | Your Groq key | Sends the transcript and style instructions to Groq, including when enabled alongside local transcription. |
+| Optional cloud polishing | Your Groq or Fireworks key | Sends the transcript and style instructions to the provider you pick, including when enabled alongside local transcription. Fireworks never receives audio and bills its usage to your account. |
 
 Groq controls its [free-tier limits](https://console.groq.com/docs/rate-limits), model availability and [speech-to-text pricing](https://console.groq.com/docs/speech-to-text). Those can change. Yap does not promise unlimited third-party API usage.
 
@@ -132,10 +132,13 @@ flowchart LR
     D --> G[Optional text polishing]
     F --> G
     G --> H[Paste into your app]
+    B -. Prepare connection .-> G
 ```
 
 - **Recording starts on the first press.** It does not wait to decide between a hold and a double tap.
-- **The Groq connection is prepared while you speak.** Requests reuse Chromium's connection pool.
+- **Provider connections are prepared while you speak.** That covers transcription and polishing. Requests reuse Chromium's connection pool.
+- **Polishing can overlap with your speech.** With Fireworks and a local GGUF model for your language, the local model drafts along at every pause, on your computer. The draft's text is polished while you speak. The final transcript decides every word; when the draft was wrong in a way that cannot be merged safely, the final transcript is polished from scratch. Measure it with `scripts/bench-polish.mjs`.
+- **Polishing on Fireworks has a hard deadline.** About one second for a short dictation. If the answer is late, broken or cut off, the transcript is pasted as it is.
 - **Opus keeps uploads compact.** WAV is available as a fallback.
 - **A persistent native helper handles shortcuts and paste.** No new helper process for every dictation.
 - **History and audio save in the background.** Disk writes stay out of the delivery path.

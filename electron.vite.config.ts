@@ -37,6 +37,7 @@ function contentSecurityPolicy(): Plugin {
 export default defineConfig({
   main: {
     plugins: [externalizeDepsPlugin()],
+    define: { __YAP_BENCH__: JSON.stringify(process.env.YAP_BENCH === '1') },
     build: {
       outDir: 'dist/main',
       sourcemap: true,

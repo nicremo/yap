@@ -8,6 +8,7 @@ const pipeline = vi.hoisted(() => ({
   polish: vi.fn(),
 }));
 const keyState = vi.hoisted(() => ({ set: true }));
+const prewarm = vi.hoisted(() => ({ groq: vi.fn(), fireworks: vi.fn() }));
 const rulesState = vi.hoisted(() => ({ rules: [] as AppRule[] }));
 const historyState = vi.hoisted(() => ({
   entries: [] as Array<{ id: string; appName?: string; styleMode?: string; appRule?: string; status?: string; finalText?: string }>,
@@ -48,8 +49,9 @@ vi.mock('../../src/main/history', () => ({
     return historyState.entries;
   },
 }));
-vi.mock('../../src/main/groq', () => ({ prewarmGroq: vi.fn() }));
-vi.mock('../../src/main/secrets', () => ({ isGroqKeySet: () => keyState.set }));
+vi.mock('../../src/main/groq', () => ({ prewarmGroq: prewarm.groq }));
+vi.mock('../../src/main/fireworks', () => ({ prewarmFireworks: prewarm.fireworks }));
+vi.mock('../../src/main/secrets', () => ({ isGroqKeySet: () => keyState.set, isRewriteKeySet: () => keyState.set }));
 
 import { clipboard } from 'electron';
 
@@ -82,6 +84,7 @@ let focusQueries: number;
 /** null: no Yap window has focus. */
 let ownTextField: boolean | null;
 let engine: DictationEngine;
+let drafter: ((wav: Uint8Array) => Promise<string>) | null;
 
 const NOTES: FocusInfo = { appName: 'Notes', bundleIdentifier: 'com.apple.Notes', processIdentifier: 42 };
 const SLACK: FocusInfo = { appName: 'Slack', bundleIdentifier: 'com.tinyspeck.slackmacgap', processIdentifier: 77 };
@@ -115,12 +118,15 @@ beforeEach(() => {
   pasteResult = { ok: true };
   peakRms = 0.2;
   keyState.set = true;
+  prewarm.groq.mockClear();
+  prewarm.fireworks.mockClear();
   clipboard.writeText('previous clipboard');
   notify = vi.fn();
   prepareClipboard = vi.fn();
   focusNow = NOTES;
   focusQueries = 0;
   ownTextField = null;
+  drafter = null;
   rulesState.rules = [];
   historyState.entries = [];
 
@@ -162,6 +168,7 @@ beforeEach(() => {
       getPermissions: () => permissions,
       requestMicrophone: () => undefined,
       isLocalModelReady: () => true,
+      getDrafter: () => drafter,
       getRecorder: async () => recorder,
       setStatus: (status) => statuses.push(status),
       broadcastHistory: () => undefined,
@@ -181,7 +188,7 @@ describe('DictationEngine', () => {
   it('opens the microphone on the first press and asks for Opus in cloud mode', async () => {
     engine.handleHotkey({ type: 'down' });
     await flush();
-    expect(commands).toEqual([{ type: 'start', sessionId: 1, encodeOpus: true }]);
+    expect(commands).toEqual([{ type: 'start', sessionId: 1, encodeOpus: true, drafts: false }]);
     expect(statuses.at(-1)?.phase).toBe('listening');
   });
 
@@ -470,5 +477,65 @@ describe('DictationEngine', () => {
     engine.handleHotkey({ type: 'down' });
     await flush();
     expect(commands.filter((command) => command.type === 'start')).toHaveLength(2);
+  });
+});
+
+describe('polishing ahead', () => {
+  beforeEach(() => {
+    settings = { ...settings, rewriteProvider: 'fireworks', fireworksApiKeyEncrypted: 'cipher' };
+    drafter = async () => 'hallo welt';
+  });
+
+  const speak = async () => {
+    engine.handleHotkey({ type: 'down' });
+    await waitFor(() => commands.length === 1);
+    engine.handleDraftAudio({ sessionId: 1, segment: 0, wav: new ArrayBuffer(4), final: false });
+    await waitFor(() => pipeline.polish.mock.calls.length === 1);
+    now += 1_200;
+  };
+
+  it('pastes the polish that was made while the user spoke', async () => {
+    await speak();
+    engine.handleHotkey({ type: 'up' });
+    await waitFor(() => pasted.length === 1);
+    expect(pasted[0].text).toBe('hallo welt!');
+    expect(pipeline.polish).toHaveBeenCalledTimes(1);
+  });
+
+  it('throws it away when polishing is switched off before the release', async () => {
+    await speak();
+    settings = { ...settings, enhancementEnabled: false };
+    engine.handleDraftAudio({ sessionId: 1, segment: 0, wav: new ArrayBuffer(4), final: false });
+    await flush();
+    expect(pipeline.polish).toHaveBeenCalledTimes(1);
+    engine.handleHotkey({ type: 'up' });
+    await waitFor(() => pasted.length === 1);
+    // The real polish() hands the text back untouched with these settings.
+    expect(pipeline.polish).toHaveBeenCalledTimes(2);
+    expect(pipeline.polish.mock.lastCall?.[0]).toMatchObject({ text: 'hallo welt', settings: { enhancementEnabled: false } });
+  });
+});
+
+describe('opening connections on key down', () => {
+  const press = async (patch: Partial<AppSettings>) => {
+    settings = { ...settings, ...patch };
+    engine.handleHotkey({ type: 'down' });
+    await flush();
+    return { groq: prewarm.groq.mock.calls.length, fireworks: prewarm.fireworks.mock.calls.length };
+  };
+
+  it('warms both providers when Groq transcribes and Fireworks polishes', async () => {
+    expect(await press({ transcriptionMode: 'cloud', rewriteProvider: 'fireworks' })).toEqual({ groq: 1, fireworks: 1 });
+  });
+
+  it('warms only the polishing provider for local transcription', async () => {
+    expect(await press({ transcriptionMode: 'local', rewriteProvider: 'fireworks' })).toEqual({ groq: 0, fireworks: 1 });
+  });
+
+  it('touches no network when everything is local', async () => {
+    expect(await press({ transcriptionMode: 'local', rewriteProvider: 'fireworks', enhancementEnabled: false })).toEqual({
+      groq: 0,
+      fireworks: 0,
+    });
   });
 });

@@ -80,6 +80,7 @@ describe('refreshGroqModelList', () => {
 
 describe('rewriteText with a model that is gone', () => {
   const input = {
+    provider: 'groq' as const,
     apiKey: 'gsk',
     model: 'qwen/qwen3.8-27b',
     text: 'hallo welt',

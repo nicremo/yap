@@ -8,6 +8,7 @@ import type {
   AppStatus,
   CorrectionEntry,
   DictionaryEntry,
+  DraftAudio,
   HistoryEntry,
   KeyValidationResult,
   PermissionKind,
@@ -51,6 +52,9 @@ const api = {
   saveGroqKey: (key: string) =>
     ipcRenderer.invoke('groq:saveKey', key) as Promise<{ result: KeyValidationResult; state: AppState }>,
   clearGroqKey: () => ipcRenderer.invoke('groq:clearKey') as Promise<AppState>,
+  saveFireworksKey: (key: string) =>
+    ipcRenderer.invoke('fireworks:saveKey', key) as Promise<{ result: KeyValidationResult; state: AppState }>,
+  clearFireworksKey: () => ipcRenderer.invoke('fireworks:clearKey') as Promise<AppState>,
   downloadLocalModel: (modelId?: string) => ipcRenderer.invoke('local:download', modelId) as Promise<AppState>,
   cancelLocalModelDownload: () => ipcRenderer.invoke('local:cancelDownload') as Promise<AppState>,
   deleteLocalModel: (modelId: string) => ipcRenderer.invoke('local:delete', modelId) as Promise<AppState>,
@@ -94,6 +98,7 @@ const api = {
   /* Recorder protocol, used by the overlay window only. */
   onRecorderCommand: (listener: (command: RecorderCommand) => void) => subscribe('recorder:command', listener),
   sendRecorderEvent: (event: RecorderEvent) => ipcRenderer.send('recorder:event', event),
+  sendDraftAudio: (audio: DraftAudio) => ipcRenderer.send('recorder:draft', audio),
   sendRecordedAudio: (audio: RecordedAudio) => ipcRenderer.send('recorder:audio', audio),
 };
 

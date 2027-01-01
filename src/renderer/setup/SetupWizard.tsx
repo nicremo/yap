@@ -3,7 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { hotkeyLabel } from '../../shared/hotkeys';
 import { SETUP_STEPS, type SetupStep } from '../../shared/setup';
 import type { AppState, TranscriptionMode } from '../../shared/types';
-import { GroqKeyField } from '../components/GroqKeyField';
+import { GroqKeyField } from '../components/ApiKeyField';
 import { HotkeySettings } from '../components/HotkeyRecorder';
 import { Icon } from '../components/Icon';
 import { LocalModelPicker } from '../components/LocalModelPicker';
