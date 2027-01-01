@@ -67,8 +67,8 @@ describe('carrying a polish over to the final transcript', () => {
   });
 
   it('brings the comma along that belongs to the added words', () => {
-    expect(text({ draft: 'das ist die rechnung fällig heute', final: 'das ist die Rechnung, die ist fällig heute', polished: 'Das ist die Rechnung fällig heute.' }))
-      .toBe('Das ist die Rechnung, die ist fällig heute.');
+    expect(text({ draft: 'das ist die rechnung fällig heute', final: 'das ist die Rechnung, schon fällig heute', polished: 'Das ist die Rechnung fällig heute.' }))
+      .toBe('Das ist die Rechnung, schon fällig heute.');
   });
 
   it('ends sentences where the final transcript does, unless the level rephrases anyway', () => {
@@ -84,6 +84,8 @@ describe('carrying a polish over to the final transcript', () => {
   it('takes punctuation from the final transcript where the model did not touch it', () => {
     expect(text({ draft: 'wie nutze ich die karte? Also meine bankkarte', final: 'Wie nutze ich die Karte, also meine Bankkarte', polished: 'Wie nutze ich die Karte? Also meine Bankkarte.' }))
       .toBe('Wie nutze ich die Karte, also meine Bankkarte.');
+    expect(text({ draft: 'die gebe ich dir durch?', final: 'Die gebe ich dir durch.', polished: 'Die gebe ich dir durch?' })).toBe('Die gebe ich dir durch.');
+    expect(text({ draft: 'das geht so...', final: 'Das geht so!', polished: 'Das geht so...' })).toBe('Das geht so!');
     // Whisper forgot a comma: no reason to take it out.
     expect(text({ draft: 'ich weiß, dass es geht', final: 'Ich weiß dass es geht', polished: 'Ich weiß, dass es geht.' })).toBe('Ich weiß, dass es geht.');
   });
@@ -134,11 +136,17 @@ describe('giving up, so the final transcript gets its own polish', () => {
     conflict({ draft: 'ich gebe das ab', final: 'ich nehme das ab', polished: 'Ich überreiche das ab.', level: 'high' });
   });
 
+  it('when several words were missed in the middle', () => {
+    conflict({ draft: 'ich wollte fragen bei wem ich das mache', final: 'ich wollte fragen ob ich das bei wem ich das mache', polished: 'Ich wollte fragen, bei wem ich das mache.' });
+  });
+
   it('when a whole stretch differs', () => {
     conflict({ draft: 'das ist gut', final: 'das wollte ich dir schon lange einmal sagen', polished: 'Das ist gut.' });
   });
 
   it('when the dictionary might have a say', () => {
+    // Everyday words are not close enough to a term to slow a dictation down.
+    expect(text({ draft: 'frag mal tina', final: 'frag mal Lina', polished: 'Frag mal Tina.', terms: ['Yilmaz', 'Vercel', 'Nina Hagen'] })).toBe('Frag mal Lina.');
     conflict({ draft: 'frag frau meier danach', final: 'frag Frau Jilmaz danach', polished: 'Frag Frau Meier danach.', terms: ['Yilmaz'] });
   });
 

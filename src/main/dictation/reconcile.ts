@@ -161,7 +161,8 @@ function resemblesTerm(words: string, terms: string[]): boolean {
   return terms.some((term) => {
     const key = term.split(/\s+/).map(canonical).join('');
     if (!key || key === words) return false;
-    const limit = Math.max(key.length, words.length) <= 4 ? 1 : Math.ceil(Math.max(key.length, words.length) * 0.4);
+    // Loose enough for what speech models make of names, tight enough to leave everyday words alone.
+    const limit = Math.floor(Math.max(key.length, words.length) * 0.34);
     return Math.abs(key.length - words.length) <= limit && distance(key, words) <= limit;
   });
 }
@@ -228,10 +229,24 @@ const capitalise = (word: string) => word.replace(/^(\P{L}*)(\p{L})/u, (_all, le
  */
 function adoptPunctuation(d: Token[], p: SpacedToken[], f: Token[], polishedAt: Map<number, number>, finalAt: Map<number, number>): void {
   const mark = (token: Token) => token.raw.match(/[\p{L}%€]([.,!?;:])$/u)?.[1];
-  for (let index = 0; index + 1 < d.length; index += 1) {
+  for (let index = 0; index < d.length; index += 1) {
     const inFinal = finalAt.get(index);
     const inPolished = polishedAt.get(index);
     if (inFinal === undefined || inPolished === undefined) continue;
+    if (index === d.length - 1) {
+      // A draft that stops mid-sentence likes to trail off.
+      const trailing = /(?:\.{3}|…)$/u;
+      if (inPolished === p.length - 1 && trailing.test(p[inPolished].raw) && !trailing.test(f[inFinal].raw)) {
+        p[inPolished] = { ...p[inPolished], raw: p[inPolished].raw.replace(trailing, mark(f[inFinal]) ?? '.') };
+      }
+      // How it ends: a statement is not a question because the draft thought so.
+      const [last, drafted] = [mark(p[inPolished]), mark(d[index])];
+      const heard = mark(f[inFinal]);
+      if (inFinal === f.length - 1 && inPolished === p.length - 1 && heard && /[.!?]/.test(heard) && last && last === drafted && last !== heard) {
+        p[inPolished] = { ...p[inPolished], raw: p[inPolished].raw.slice(0, -1) + heard };
+      }
+      continue;
+    }
     if (finalAt.get(index + 1) !== inFinal + 1 || polishedAt.get(index + 1) !== inPolished + 1) continue;
     const wanted = mark(f[inFinal]);
     const current = mark(p[inPolished]);
@@ -295,6 +310,8 @@ export function saysTheSame(draft: string, final: string): boolean {
 const MAX_TOKENS = 1_500;
 /** Longest stretch of words taken over unseen by the model. */
 const MAX_REGION = 3;
+/** More words than that, and grammar is at stake that only the model can judge. */
+const MAX_ADDED = 2;
 
 export function reconcile({ draft, polished, final, level, terms, numberRule = false }: ReconcileInput): ReconcileResult {
   const d = tokenize(draft);
@@ -356,7 +373,7 @@ export function reconcile({ draft, polished, final, level, terms, numberRule = f
     if (rewrites.some((rewrite) => touchesSentence(d, rewrite, aStart, aEnd))) return { kind: 'conflict', reason: 'sentence rewritten' };
 
     const words = f.slice(bStart, bEnd);
-    if (words.length > MAX_REGION || aEnd - aStart > MAX_REGION) return { kind: 'conflict', reason: 'long difference' };
+    if (words.length > MAX_REGION || aEnd - aStart > MAX_REGION || words.length - (aEnd - aStart) > MAX_ADDED) return { kind: 'conflict', reason: 'long difference' };
     if (inPolished !== heard) {
       // The model stumbled over the misheard words itself and repaired them.
       const repair = judgeRepair(p.slice(pStart, pEnd), words, level, terms);
