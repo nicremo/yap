@@ -13,10 +13,12 @@ const tidy = (text: string) => `${text[0].toUpperCase()}${text.slice(1)}.`;
 function setup(overrides: { polish?: (text: string, signal: AbortSignal) => Promise<PolishOutcome>; style?: () => ResolvedStyle } = {}) {
   const sent: string[] = [];
   const signals: AbortSignal[] = [];
+  const lanes: number[] = [];
   const ahead = new PolishAhead({
     transcribe: async (wav) => new TextDecoder().decode(wav),
     correct: (text) => text.replace(/jilmaz/g, 'Yilmaz'),
-    polish: async (text, _style, signal) => {
+    polish: async (text, _style, signal, lane) => {
+      lanes.push(lane);
       sent.push(text);
       signals.push(signal);
       return overrides.polish ? overrides.polish(text, signal) : { text: tidy(text), durationMs: 1 };
@@ -28,7 +30,7 @@ function setup(overrides: { polish?: (text: string, signal: AbortSignal) => Prom
     ahead.add({ sessionId: 1, segment, wav: text === null ? null : bytes(text), final });
     await settle();
   };
-  return { ahead, sent, signals, say };
+  return { ahead, sent, signals, lanes, say };
 }
 
 describe('PolishAhead', () => {
@@ -86,13 +88,24 @@ describe('PolishAhead', () => {
 
   it('overtakes a slow request with a second one', async () => {
     let calls = 0;
-    const { ahead, say } = setup({
+    const { ahead, lanes, say } = setup({
       polish: (text) => (++calls === 1 ? new Promise(() => undefined) : Promise.resolve({ text: tidy(text), durationMs: 1 })),
     });
     await say('wir sehen uns', { final: true });
     const startedAt = Date.now();
     expect(await ahead.finish('wir sehen uns', STYLE)).toMatchObject({ text: 'Wir sehen uns.', ahead: 'same', requests: 2 });
+    expect(lanes).toEqual([0, 1]);
     expect(Date.now() - startedAt).toBeLessThan(HEDGE_AFTER_MS + 100);
+  });
+
+  it('sends no second request while the user is still speaking', async () => {
+    const { ahead, sent, say } = setup({ polish: () => new Promise(() => undefined) });
+    await say('wir sehen uns');
+    await new Promise((resolve) => setTimeout(resolve, HEDGE_AFTER_MS + 50));
+    expect(sent).toHaveLength(1);
+    await say(null, { final: true });
+    expect(sent).toHaveLength(2);
+    ahead.dispose();
   });
 
   it('hands back the transcript with a notice when every attempt failed', async () => {

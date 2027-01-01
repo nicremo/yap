@@ -16,7 +16,7 @@ import { loadAppRules } from './app-rules';
 import { sweepAudioStore } from './audio-store';
 import { DictationEngine } from './dictation/engine';
 import { loadCorrections, loadDictionary } from './dictionary';
-import { setFireworksTransport, validateFireworksKey } from './fireworks';
+import { wrapFireworksTransport, validateFireworksKey } from './fireworks';
 import { setGroqTransport, validateGroqKey } from './groq';
 import {
   loadGroqModelList,
@@ -524,7 +524,7 @@ if ((!app.isPackaged || __YAP_BENCH__) && process.env.YAP_E2E === '1') {
     ownTextFieldFocused,
     copyLast: () => engine.copyLastDictation(),
     setGroqTransport,
-    setFireworksTransport,
+    wrapFireworksTransport,
   };
 }
 

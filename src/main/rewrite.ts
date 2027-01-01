@@ -69,6 +69,8 @@ export interface RewriteInput {
   language: string;
   dictionaryContext: string;
   signal?: AbortSignal;
+  /** Fireworks only: a second attempt goes over a connection of its own. */
+  lane?: 0 | 1;
 }
 
 export interface RewriteOutput {
@@ -101,6 +103,7 @@ export async function rewriteText(input: RewriteInput): Promise<RewriteOutput> {
         maxTokens,
         timeoutMs: fireworksDeadlineMs(input.text.length),
         signal: input.signal,
+        lane: input.lane,
       });
     }
     return chatWithGroq({

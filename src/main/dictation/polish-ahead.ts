@@ -15,7 +15,7 @@ export interface PolishAheadDeps {
   transcribe(wav: Uint8Array): Promise<string>;
   /** Dictionary corrections, as the final transcript gets them. */
   correct(text: string): string;
-  polish(text: string, style: ResolvedStyle, signal: AbortSignal): Promise<PolishOutcome>;
+  polish(text: string, style: ResolvedStyle, signal: AbortSignal, lane: 0 | 1): Promise<PolishOutcome>;
   /** The style for the app in front right now. */
   currentStyle(): Promise<ResolvedStyle>;
   terms: string[];
@@ -43,7 +43,8 @@ export const MAX_EARLY_REQUESTS = 5;
 export const MAX_EARLY_CHARS = 450;
 /**
  * Two out of three answers are there by now. The rest mostly sit in a queue or
- * behind a lost packet, and a second request overtakes them.
+ * behind a lost packet, and a second request on another connection overtakes
+ * them. Only once the key is up: before that, nobody is waiting.
  */
 export const HEDGE_AFTER_MS = 450;
 /** A draft that is still not there this long after the final transcript is not worth waiting for. */
@@ -67,6 +68,10 @@ export class PolishAhead {
   private working: Promise<void> | null = null;
   private requests = 0;
   private released = false;
+  private release!: () => void;
+  private readonly whenReleased = new Promise<void>((resolve) => {
+    this.release = resolve;
+  });
   private closed = false;
 
   constructor(private readonly deps: PolishAheadDeps) {}
@@ -75,10 +80,15 @@ export class PolishAhead {
   add(audio: DraftAudio): void {
     if (this.closed) return;
     if (audio.wav) this.queue.set(audio.segment, audio.wav);
-    if (audio.final) this.released = true;
+    if (audio.final) this.markReleased();
     this.working ??= this.work().finally(() => {
       this.working = null;
     });
+  }
+
+  private markReleased(): void {
+    this.released = true;
+    this.release();
   }
 
   private async work(): Promise<void> {
@@ -120,20 +130,20 @@ export class PolishAhead {
 
   /** One request, and a second one when the first is slow. Takes the first answer that is a real polish. */
   private async polishHedged(text: string, style: ResolvedStyle, controller: AbortController): Promise<PolishOutcome> {
-    const request = async (): Promise<PolishOutcome> => {
+    const request = async (lane: 0 | 1): Promise<PolishOutcome> => {
       this.requests += 1;
-      const outcome = await this.deps.polish(text, style, controller.signal);
+      const outcome = await this.deps.polish(text, style, controller.signal, lane);
       if (outcome.notice) throw new Unpolished(outcome);
       return outcome;
     };
-    const first = request();
+    const first = request(0);
     first.catch(() => undefined);
     const slow = Symbol('slow');
-    const winner = await Promise.race([first.catch(() => slow), settled(HEDGE_AFTER_MS).then(() => slow)]);
+    const winner = await Promise.race([first.catch(() => slow), Promise.all([settled(HEDGE_AFTER_MS), this.whenReleased]).then(() => slow)]);
     if (typeof winner !== 'symbol') return winner;
     if (controller.signal.aborted) return first;
     try {
-      return await Promise.any([first, request()]);
+      return await Promise.any([first, request(1)]);
     } catch (error) {
       const failed = (error as AggregateError).errors.find((reason) => reason instanceof Unpolished) as Unpolished | undefined;
       if (failed) return failed.outcome;
@@ -155,7 +165,9 @@ export class PolishAhead {
     const polishFinal = () => this.polishHedged(final, style, fresh);
 
     if (this.working) await Promise.race([this.working, settled(DRAFT_GRACE_MS)]);
+    const late = this.working !== null;
     this.closed = true;
+    this.markReleased();
     const job = this.job;
     if (!job || job.styleKey !== styleKey(style)) {
       job?.controller.abort();
@@ -176,7 +188,7 @@ export class PolishAhead {
         fresh.abort();
         return done({ ...early, text: result.text }, result.kind);
       }
-      reason = result.reason;
+      reason = late ? 'draft late' : result.reason;
     }
     job.controller.abort();
     return done(await (insurance ?? polishFinal()), 'repolished', reason);
@@ -184,6 +196,7 @@ export class PolishAhead {
 
   dispose(): void {
     this.closed = true;
+    this.release();
     this.queue.clear();
     this.job?.controller.abort();
   }

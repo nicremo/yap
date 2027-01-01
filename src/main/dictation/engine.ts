@@ -288,8 +288,17 @@ export class DictationEngine {
     return new PolishAhead({
       transcribe: transcribeDraft,
       correct: (text) => applyCorrections(text, corrections),
-      polish: (text, style, signal) =>
-        polish({ settings, text, styleMode: style.styleMode, enhancementLevel: style.enhancementLevel, dictionary, corrections, signal }),
+      polish: (text, style, signal, lane) =>
+        polish({
+          settings,
+          text,
+          styleMode: style.styleMode,
+          enhancementLevel: style.enhancementLevel,
+          dictionary,
+          corrections,
+          signal,
+          lane,
+        }),
       currentStyle: async () =>
         resolveStyleForApp(await this.focusAtRelease(), rules, settings.styleMode, settings.enhancementLevel),
       terms: [...dictionary.map((entry) => entry.word), ...corrections.map((entry) => entry.to)],

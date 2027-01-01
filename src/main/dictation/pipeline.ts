@@ -156,6 +156,7 @@ export async function polish(options: {
   dictionary: DictionaryEntry[];
   corrections: CorrectionEntry[];
   signal?: AbortSignal;
+  lane?: 0 | 1;
 }): Promise<PolishOutcome> {
   const { settings, text } = options;
   if (!settings.enhancementEnabled || !text) {
@@ -179,6 +180,7 @@ export async function polish(options: {
     language: settings.language,
     dictionaryContext: buildDictionaryContext(options.dictionary, options.corrections),
     signal: options.signal,
+    lane: options.lane,
   });
 
   return { text: result.text, durationMs: Date.now() - startedAt, model: result.model, notice: result.notice };

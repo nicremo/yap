@@ -16,12 +16,23 @@ export const FIREWORKS_ORIGIN = new URL(API_BASE).origin;
    the computer changes networks. */
 type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 let fetchImpl: FetchLike = (url, init) => net.fetch(url, init);
+/* HTTP/2 puts every request on one connection, and one lost packet holds all of
+   them up. A second attempt is only worth something on a connection of its own. */
+const secondSession = () => session.fromPartition('fireworks-second-connection');
+let secondFetchImpl: FetchLike = (url, init) => secondSession().fetch(url, init);
 let fallbackFetchImpl: FetchLike = (url, init) => globalThis.fetch(url, init);
 
 /** Test seam: swaps the transport, and the fallback transport unless one is given. */
 export function setFireworksTransport(transport: FetchLike, fallback: FetchLike = transport): void {
   fetchImpl = transport;
+  secondFetchImpl = transport;
   fallbackFetchImpl = fallback;
+}
+
+/** Benchmark seam: watches the requests without replacing the connections. */
+export function wrapFireworksTransport(wrap: (send: FetchLike) => FetchLike): void {
+  fetchImpl = wrap(fetchImpl);
+  secondFetchImpl = wrap(secondFetchImpl);
 }
 
 export type FireworksErrorKind = 'auth' | 'credit' | 'rate-limit' | 'model' | 'network' | 'timeout' | 'server' | 'request';
@@ -59,6 +70,7 @@ export function prewarmFireworks(): void {
   lastPrewarmAt = now;
   try {
     session.defaultSession.preconnect({ url: FIREWORKS_ORIGIN, numSockets: 1 });
+    secondSession().preconnect({ url: FIREWORKS_ORIGIN, numSockets: 1 });
   } catch {
     // Purely an optimisation.
   }
@@ -94,6 +106,7 @@ interface FireworksRequest {
   /** Time for everything, the retry included. */
   timeoutMs: number;
   signal?: AbortSignal;
+  lane?: 0 | 1;
 }
 
 export function buildFireworksBody(request: Pick<FireworksRequest, 'systemPrompt' | 'userMessage' | 'maxTokens'>): string {
@@ -141,7 +154,7 @@ export async function chatWithFireworks(request: FireworksRequest): Promise<Chat
   let text: string;
   try {
     try {
-      text = await send(fetchImpl);
+      text = await send(request.lane === 1 ? secondFetchImpl : fetchImpl);
     } catch (error) {
       if (error instanceof FireworksError || controller.signal.aborted) throw error;
       console.warn('[yap] Fireworks network error, retrying on the fallback transport:', error instanceof Error ? error.message : error);

@@ -154,7 +154,7 @@ async function connect() {
 
 /* ── Inside the main process ────────────────────────────────────────────── */
 
-async function install(real, answers) {
+async function install(real, answers, reuse) {
   const electron = process.getBuiltinModule('module').createRequire('/')('electron');
   const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const find = (overlay) =>
@@ -213,10 +213,12 @@ async function install(real, answers) {
     }
   };
   const fetch = (url, init) => electron.net.fetch(url, init);
-  globalThis.__yapE2E.setFireworksTransport(timed('fireworks', fetch));
+  globalThis.__yapE2E.wrapFireworksTransport((send) => timed('fireworks', send));
   globalThis.__yapE2E.setGroqTransport(
     timed('groq', async (url, init) => {
-      const known = bench.answers.get(bench.clip);
+      // A kept transcript of the same clip will do, whatever the round.
+      const name = bench.clip.split('/')[0];
+      const known = bench.answers.get(bench.clip) ?? (reuse ? [...bench.answers].find(([key]) => key.split('/')[0] === name)?.[1] : undefined);
       if (known && !real && String(url).includes('/audio/')) {
         await wait(known.ms);
         return new Response(known.text, { status: 200 });
@@ -329,7 +331,7 @@ const rows = [];
 let call;
 try {
   call = await connect();
-  const ready = await call(install, options.real, options.answers && existsSync(options.answers) ? JSON.parse(readFileSync(options.answers, 'utf8')) : []);
+  const ready = await call(install, options.real, options.answers && existsSync(options.answers) ? JSON.parse(readFileSync(options.answers, 'utf8')) : [], Boolean(options.answers));
   console.log(`${clips.length} clips, ${arms.join('/')}`, ready);
   await sleep(2_500); // The local model loads in the background.
 
