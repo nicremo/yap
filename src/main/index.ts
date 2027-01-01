@@ -16,6 +16,7 @@ import { loadAppRules } from './app-rules';
 import { sweepAudioStore } from './audio-store';
 import { DictationEngine } from './dictation/engine';
 import { loadCorrections, loadDictionary } from './dictionary';
+import { validateFireworksKey } from './fireworks';
 import { validateGroqKey } from './groq';
 import {
   loadGroqModelList,
@@ -33,8 +34,8 @@ import { LocalModelManager } from './local-model';
 import { applyLaunchAtLogin } from './login-item';
 import { createNativeBridge } from './native';
 import { KEYBOARD_SETTINGS_URL, PermissionsService, toFnKeyAction } from './permissions';
-import { getGroqApiKey, isGroqKeySet } from './secrets';
-import { applySettingsUpdate, chooseStorageDirectory, loadSettings, saveSettings, withGroqKey } from './settings';
+import { getFireworksApiKey, getGroqApiKey, isGroqKeySet, isRewriteKeySet } from './secrets';
+import { applySettingsUpdate, chooseStorageDirectory, loadSettings, saveSettings, withFireworksKey, withGroqKey } from './settings';
 import { applyCopyLastShortcut, releaseShortcuts } from './shortcuts';
 import { ensureStorage } from './storage';
 import { checkForUpdatesManually, disposeAutoUpdater, getUpdaterState, initializeAutoUpdater, installDownloadedUpdate } from './updater';
@@ -75,13 +76,15 @@ const localModel = new LocalModelManager(
 /* ── State broadcasting ─────────────────────────────────────────────────── */
 
 function publicSettings(source: AppSettings): PublicSettings {
-  const { groqApiKeyEncrypted: _omitted, ...rest } = source;
+  const { groqApiKeyEncrypted: _groq, fireworksApiKeyEncrypted: _fireworks, ...rest } = source;
   return rest;
 }
 
 function engineState(): AppState['engine'] {
   return {
     groqKeySet: settings ? isGroqKeySet(settings) : false,
+    fireworksKeySet: settings ? getFireworksApiKey(settings) !== null : false,
+    rewriteKeySet: settings ? isRewriteKeySet(settings) : false,
     localModelReady: localModel.isReady,
     localModelStatus: localModel.activeModelStatus,
     localModelDownload: localModel.currentDownload,
@@ -661,6 +664,21 @@ async function bootstrap(): Promise<void> {
       patch({ engine: engineState() });
       return getState();
     },
+    saveFireworksKey: async (key) => {
+      const result = await validateFireworksKey(key);
+      if (result.valid) {
+        settings = withFireworksKey(settings, key);
+        await saveSettings(settings);
+        patch({ engine: engineState() });
+      }
+      return { result, state: await getState() };
+    },
+    clearFireworksKey: async () => {
+      settings = withFireworksKey(settings, '');
+      await saveSettings(settings);
+      patch({ engine: engineState() });
+      return getState();
+    },
     downloadLocalModel: async (modelId) => {
       await localModel.downloadModel(modelId);
       localModel.warmUp();
@@ -776,12 +794,13 @@ async function bootstrap(): Promise<void> {
   registerCopyLastShortcut();
 
   // Warm everything a first dictation would otherwise wait for: the cached
-  // stores, the decrypted key (a keychain prompt belongs here, not mid
+  // stores, the decrypted keys (a keychain prompt belongs here, not mid
   // dictation) and, in local mode, the model.
   void Promise.all([loadDictionary(), loadCorrections(), loadAppRules(), loadHistory(), loadGroqModelList()]).then(() =>
     patch({ engine: engineState() }),
   );
   getGroqApiKey(settings);
+  getFireworksApiKey(settings);
   void localModel.refresh().then(() => localModel.warmUp());
 
   engine.refreshStatus();

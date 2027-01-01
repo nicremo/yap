@@ -10,7 +10,7 @@ import { GroqError, transcribeWithGroq } from '../groq';
 import { t } from '../i18n';
 import { getDefaultLocalEngineRegistry, type LocalEngineRegistry } from '../local-engines/registry';
 import { rewriteText } from '../rewrite';
-import { getGroqApiKey } from '../secrets';
+import { getGroqApiKey, getRewriteApiKey } from '../secrets';
 import { getStoragePaths } from '../storage';
 
 export class NothingHeardError extends Error {
@@ -161,13 +161,14 @@ export async function polish(options: {
     return { text, durationMs: null };
   }
 
-  const apiKey = getGroqApiKey(settings);
+  const apiKey = getRewriteApiKey(settings);
   if (!apiKey) {
     return { text, durationMs: null };
   }
 
   const startedAt = Date.now();
   const result = await rewriteText({
+    provider: settings.rewriteProvider,
     apiKey,
     model: settings.rewriteModel,
     text,

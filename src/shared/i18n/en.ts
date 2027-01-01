@@ -92,7 +92,7 @@ export const en = {
     timeSaved: 'Typing time saved',
     averageSpeed: 'Average speed',
     polish: 'Polish',
-    polishNeedsKey: 'Needs a Groq key, dictations stay as transcribed.',
+    polishNeedsKey: (provider: string) => `Needs a ${provider} key, dictations stay as transcribed.`,
     recent: 'Recent',
     recentLabel: 'Recent dictations',
     allDictations: (count: number) => `All ${count} dictations`,
@@ -148,7 +148,7 @@ export const en = {
   style: {
     title: 'Style',
     lead: 'How much Yap reworks what you say, and in which voice.',
-    needsKey: 'Polishing runs on Groq and needs a key. Until then dictations go out as transcribed.',
+    needsKey: (provider: string) => `Polishing runs on ${provider} and needs a key. Until then dictations go out as transcribed.`,
     offCaption: 'Nothing is polished: every dictation goes out exactly as transcribed, also in apps with a rule.',
     exampleLabel: (level: string) => `Example at ${level}`,
     youSay: 'You say',
@@ -243,7 +243,11 @@ export const en = {
     polishingTitle: 'Polishing',
     polishingDescription: 'The model that cleans up your dictation. How much it changes is set in Style.',
     polishingOff: 'Polishing is off, dictations go out exactly as transcribed.',
-    polishingLocal: 'Polishing sends the transcribed text to Groq. Turn polish off in Style to keep everything local.',
+    polishingLocal: (provider: string) =>
+      `Polishing sends the transcribed text to ${provider}. Turn polish off in Style to keep everything local.`,
+    polishingProvider: 'Provider',
+    fireworksText: (model: string) =>
+      `${model} polishes your text. Fireworks gets the transcript and the writing instructions, never your recording. If an answer takes too long, the transcript goes out right away. Usage is billed to your Fireworks account.`,
     previewHint: (fallback: string) =>
       `Preview models can change or disappear at short notice. Yap falls back to ${fallback} when this one is gone.`,
     unavailableOption: (model: string) => `${model} (not available)`,
@@ -270,6 +274,13 @@ export const en = {
     verify: 'Verify & save',
     rejected: 'Groq did not accept this key.',
     getKey: 'Get a free key at console.groq.com',
+  },
+
+  fireworksKey: {
+    label: 'Fireworks API key',
+    verify: 'Verify & save',
+    rejected: 'Fireworks did not accept this key.',
+    getKey: 'Create a key at app.fireworks.ai',
   },
 
   localModel: {
@@ -583,6 +594,20 @@ export const en = {
     noAudioFile: 'This dictation has no audio file anymore.',
     noTextToPaste: 'This dictation has no text to paste.',
     noGroqKey: 'No Groq API key is set. Add one in Engine settings.',
+  },
+
+  fireworks: {
+    authRejected: 'Fireworks rejected the API key. Check it in Engine settings.',
+    noCredit: 'Your Fireworks account has no credit left.',
+    modelUnavailable: 'This Fireworks key cannot use the polishing model.',
+    rateLimit: 'Fireworks rate limit reached.',
+    serverError: (status: number) => `Fireworks had a server error (${status}).`,
+    refused: (status: number, detail: string) => `Fireworks refused the request (${status}).${detail ? ` ${detail}` : ''}`,
+    unreachable: 'Fireworks could not be reached.',
+    timeout: (duration: string) => `Fireworks did not answer within ${duration}.`,
+    unreadable: 'Fireworks returned an unreadable response.',
+    pasteKeyFirst: 'Paste your Fireworks API key first.',
+    keyNotAccepted: 'Fireworks does not accept this key. Copy it again from app.fireworks.ai.',
   },
 
   groq: {

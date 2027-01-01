@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../src/main/secrets', () => ({
   getGroqApiKey: () => 'gsk_test',
+  getRewriteApiKey: () => 'gsk_test',
   isGroqKeySet: () => true,
 }));
 

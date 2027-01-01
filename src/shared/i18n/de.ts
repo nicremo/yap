@@ -86,7 +86,7 @@ export const de: Messages = {
     timeSaved: 'Gesparte Tippzeit',
     averageSpeed: 'Dauer im Schnitt',
     polish: 'Feinschliff',
-    polishNeedsKey: 'Braucht einen Groq-Key, bis dahin bleiben Diktate wie transkribiert.',
+    polishNeedsKey: (provider) => `Braucht einen ${provider}-Key, bis dahin bleiben Diktate wie transkribiert.`,
     recent: 'Zuletzt',
     recentLabel: 'Letzte Diktate',
     allDictations: (count) => `Alle ${count} Diktate`,
@@ -142,7 +142,8 @@ export const de: Messages = {
   style: {
     title: 'Stil',
     lead: 'Wie stark Yap umformuliert, was du sagst, und in welchem Ton.',
-    needsKey: 'Der Feinschliff läuft über Groq und braucht einen Key. Bis dahin gehen Diktate so raus, wie sie transkribiert wurden.',
+    needsKey: (provider) =>
+      `Der Feinschliff läuft über ${provider} und braucht einen Key. Bis dahin gehen Diktate so raus, wie sie transkribiert wurden.`,
     offCaption: 'Kein Feinschliff: Jedes Diktat geht unverändert raus, auch in Apps mit eigener Regel.',
     exampleLabel: (level) => `Beispiel bei ${level}`,
     youSay: 'Du sagst',
@@ -235,7 +236,11 @@ export const de: Messages = {
     polishingTitle: 'Feinschliff',
     polishingDescription: 'Das Modell, das dein Diktat überarbeitet. Wie stark, legst du unter Stil fest.',
     polishingOff: 'Der Feinschliff ist aus, Diktate gehen genau so raus, wie sie transkribiert wurden.',
-    polishingLocal: 'Der Feinschliff schickt den transkribierten Text an Groq. Schalte ihn unter Stil aus, damit alles lokal bleibt.',
+    polishingLocal: (provider) =>
+      `Der Feinschliff schickt den transkribierten Text an ${provider}. Schalte ihn unter Stil aus, damit alles lokal bleibt.`,
+    polishingProvider: 'Anbieter',
+    fireworksText: (model) =>
+      `${model} überarbeitet deinen Text. Fireworks bekommt das Transkript und die Schreibanweisungen, nie deine Aufnahme. Dauert eine Antwort zu lange, geht sofort das Transkript raus. Die Nutzung läuft über dein Fireworks-Konto.`,
     previewHint: (fallback) =>
       `Preview-Modelle können sich kurzfristig ändern oder verschwinden. Ist dieses weg, übernimmt ${fallback}.`,
     unavailableOption: (model) => `${model} (nicht verfügbar)`,
@@ -261,6 +266,13 @@ export const de: Messages = {
     verify: 'Prüfen und speichern',
     rejected: 'Groq hat diesen Key nicht akzeptiert.',
     getKey: 'Kostenlosen Key auf console.groq.com holen',
+  },
+
+  fireworksKey: {
+    label: 'Fireworks-API-Key',
+    verify: 'Prüfen und speichern',
+    rejected: 'Fireworks hat diesen Key nicht akzeptiert.',
+    getKey: 'Key auf app.fireworks.ai erstellen',
   },
 
   localModel: {
@@ -566,6 +578,20 @@ export const de: Messages = {
     noAudioFile: 'Zu diesem Diktat gibt es keine Audiodatei mehr.',
     noTextToPaste: 'Dieses Diktat hat keinen Text zum Einfügen.',
     noGroqKey: 'Es ist kein Groq-API-Key hinterlegt. Füge einen unter Engine hinzu.',
+  },
+
+  fireworks: {
+    authRejected: 'Fireworks hat den API-Key abgelehnt. Prüf ihn unter Engine.',
+    noCredit: 'Dein Fireworks-Konto hat kein Guthaben mehr.',
+    modelUnavailable: 'Dieser Fireworks-Key kann das Modell für den Feinschliff nicht nutzen.',
+    rateLimit: 'Fireworks-Ratenlimit erreicht.',
+    serverError: (status) => `Fireworks hatte einen Serverfehler (${status}).`,
+    refused: (status, detail) => `Fireworks hat die Anfrage abgelehnt (${status}).${detail ? ` ${detail}` : ''}`,
+    unreachable: 'Fireworks ist nicht erreichbar.',
+    timeout: (duration) => `Fireworks hat nicht innerhalb von ${duration} geantwortet.`,
+    unreadable: 'Fireworks hat eine unlesbare Antwort geschickt.',
+    pasteKeyFirst: 'Füge zuerst deinen Fireworks-API-Key ein.',
+    keyNotAccepted: 'Fireworks akzeptiert diesen Key nicht. Kopier ihn noch einmal von app.fireworks.ai.',
   },
 
   groq: {

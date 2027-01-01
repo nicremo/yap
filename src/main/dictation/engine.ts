@@ -20,11 +20,12 @@ import type {
 import { resolveStyleForApp, loadAppRules } from '../app-rules';
 import { deleteAudioRecording, readAudioRecording, writeAudioRecording } from '../audio-store';
 import { applyCorrections, loadCorrections, loadDictionary } from '../dictionary';
+import { prewarmFireworks } from '../fireworks';
 import { prewarmGroq } from '../groq';
 import { addHistoryEntry, loadHistory, removeHistoryEntry, updateHistoryEntry } from '../history';
 import { currentLocale, t } from '../i18n';
 import type { HotkeySignal, NativeBridge } from '../native';
-import { isGroqKeySet } from '../secrets';
+import { isGroqKeySet, isRewriteKeySet } from '../secrets';
 import { GestureMachine, type GestureAction } from './gesture';
 import { isLikelyHallucination, NothingHeardError, polish, SILENCE_PEAK_RMS, SPEECH_PEAK_RMS, transcribe } from './pipeline';
 
@@ -239,7 +240,9 @@ export class DictationEngine {
     this.publishStatus();
 
     // Everything that can happen while the user speaks happens now.
-    if (settings.transcriptionMode === 'cloud') prewarmGroq();
+    const polishing = settings.enhancementEnabled && isRewriteKeySet(settings);
+    if (settings.transcriptionMode === 'cloud' || (polishing && settings.rewriteProvider === 'groq')) prewarmGroq();
+    if (polishing && settings.rewriteProvider === 'fireworks') prewarmFireworks();
     if (settings.autoPaste && !settings.copyToClipboard) this.bridge.prepareClipboard();
 
     const recorder = await this.host.getRecorder();
@@ -390,7 +393,7 @@ export class DictationEngine {
     const focus = await focusPromise;
     const style = resolveStyleForApp(focus, rules, settings.styleMode, settings.enhancementLevel);
 
-    if (settings.enhancementEnabled && style.polish && isGroqKeySet(settings)) {
+    if (settings.enhancementEnabled && style.polish && isRewriteKeySet(settings)) {
       job.phase = 'rewriting';
       job.preview = corrected;
       this.publishStatus();

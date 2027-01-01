@@ -26,30 +26,47 @@ export function decryptSecret(encrypted: string): string {
 /* Decrypting touches the keychain, which can show a system prompt for an
    unsigned build. Doing it once per key, ideally at startup, keeps that prompt
    out of the middle of a dictation and the hot path free of keychain work. */
-let cache: { encrypted: string; plain: string | null } | null = null;
+const cache = new Map<string, string | null>();
 
-export function getGroqApiKey(settings: AppSettings): string | null {
-  const encrypted = settings.groqApiKeyEncrypted;
+function decryptCached(encrypted: string, name: string): string | null {
   if (!encrypted) {
     return null;
   }
 
-  if (cache?.encrypted === encrypted) {
-    return cache.plain;
+  const known = cache.get(encrypted);
+  if (known !== undefined) {
+    return known;
   }
 
   let plain: string | null;
   try {
     plain = decryptSecret(encrypted);
   } catch (error) {
-    console.warn('[yap] stored Groq key could not be decrypted:', error instanceof Error ? error.message : error);
+    console.warn(`[yap] stored ${name} key could not be decrypted:`, error instanceof Error ? error.message : error);
     plain = null;
   }
 
-  cache = { encrypted, plain };
+  cache.set(encrypted, plain);
   return plain;
+}
+
+export function getGroqApiKey(settings: AppSettings): string | null {
+  return decryptCached(settings.groqApiKeyEncrypted, 'Groq');
+}
+
+export function getFireworksApiKey(settings: AppSettings): string | null {
+  return decryptCached(settings.fireworksApiKeyEncrypted, 'Fireworks');
+}
+
+/** The key of the provider that polishes, whoever transcribes. */
+export function getRewriteApiKey(settings: AppSettings): string | null {
+  return settings.rewriteProvider === 'fireworks' ? getFireworksApiKey(settings) : getGroqApiKey(settings);
 }
 
 export function isGroqKeySet(settings: AppSettings): boolean {
   return getGroqApiKey(settings) !== null;
+}
+
+export function isRewriteKeySet(settings: AppSettings): boolean {
+  return getRewriteApiKey(settings) !== null;
 }

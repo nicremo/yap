@@ -14,7 +14,7 @@ If private reporting is unavailable, open a public issue that only asks for a pr
 
 ## Credentials and permissions
 
-Yap stores its Groq key using Electron's secure storage facilities. Protection depends on the operating system and the available key store. Keep your own key private and revoke it through Groq if exposed.
+Yap stores its Groq and Fireworks keys using Electron's secure storage facilities. Protection depends on the operating system and the available key store. Keep your own key private and revoke it through the provider if exposed.
 
 The app requests operating-system permissions for recording, global shortcuts and pasting. Builds are not currently notarized by Apple. Signing, notarization and source review are different checks.
 

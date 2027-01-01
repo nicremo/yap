@@ -8,6 +8,7 @@ import type {
   EnhancementLevel,
   HotkeyConfig,
   LocalModelId,
+  RewriteProvider,
   StyleMode,
   ThemePreference,
   TranscriptionMode,
@@ -17,7 +18,7 @@ import { buildHotkeyLabel } from '../shared/hotkeys';
 import { UI_LANGUAGES } from '../shared/i18n';
 import { isValidAccelerator } from '../shared/shortcuts';
 import { sanitizeCustomLocalModels } from '../shared/local-models';
-import { CLOUD_MODELS, LANGUAGES, LOCAL_MODELS, REWRITE_MODELS } from '../shared/models';
+import { CLOUD_MODELS, LANGUAGES, LOCAL_MODELS, REWRITE_MODELS, REWRITE_PROVIDERS } from '../shared/models';
 import { SETUP_STEPS } from '../shared/setup';
 import { createDefaultSettings, SETTINGS_VERSION } from './defaults';
 import { t } from './i18n';
@@ -58,7 +59,7 @@ function isHotkey(value: unknown): value is HotkeyConfig {
  *
  * Version 1 files come from before the Groq-only cleanup: they carry the key
  * as `openaiApiKeyEncrypted`, may select the removed `auto` transcription mode
- * or the removed OpenRouter, Fireworks and Ollama rewrite paths. The key is
+ * or the removed OpenRouter and Ollama rewrite paths. The Groq key is
  * kept (it is still a Groq key unless the user pointed the old base URL
  * somewhere else), everything removed maps onto its closest survivor.
  */
@@ -135,7 +136,14 @@ export function migrateSettings(raw: unknown, defaults: AppSettings): AppSetting
     localModel,
     language,
     groqApiKeyEncrypted,
+    fireworksApiKeyEncrypted:
+      typeof source.fireworksApiKeyEncrypted === 'string' ? source.fireworksApiKeyEncrypted : defaults.fireworksApiKeyEncrypted,
     enhancementEnabled,
+    rewriteProvider: pick<RewriteProvider>(
+      source.rewriteProvider,
+      REWRITE_PROVIDERS.map((provider) => provider.id),
+      defaults.rewriteProvider,
+    ),
     rewriteModel,
     styleMode: pick(source.styleMode, STYLE_MODES, defaults.styleMode),
     customPlusVoice: pick(source.customPlusVoice, VOICES, defaults.customPlusVoice),
@@ -190,6 +198,14 @@ export function withGroqKey(settings: AppSettings, rawKey: string): AppSettings 
   return {
     ...settings,
     groqApiKeyEncrypted: trimmed.length > 0 ? encryptSecret(trimmed) : '',
+  };
+}
+
+export function withFireworksKey(settings: AppSettings, rawKey: string): AppSettings {
+  const trimmed = rawKey.trim();
+  return {
+    ...settings,
+    fireworksApiKeyEncrypted: trimmed.length > 0 ? encryptSecret(trimmed) : '',
   };
 }
 

@@ -1,6 +1,15 @@
-import type { AppState, CloudTranscriptionModel, TranscriptionMode, UpdateSettingsInput } from '../../shared/types';
-import { CLOUD_MODELS, DEFAULT_REWRITE_MODEL, findRewriteModel, LANGUAGES, REWRITE_MODELS } from '../../shared/models';
-import { GroqKeyField } from '../components/GroqKeyField';
+import type { AppState, CloudTranscriptionModel, RewriteProvider, TranscriptionMode, UpdateSettingsInput } from '../../shared/types';
+import {
+  CLOUD_MODELS,
+  DEFAULT_REWRITE_MODEL,
+  findRewriteModel,
+  FIREWORKS_REWRITE_MODEL,
+  LANGUAGES,
+  REWRITE_MODELS,
+  REWRITE_PROVIDERS,
+  rewriteProviderLabel,
+} from '../../shared/models';
+import { FireworksKeyField, GroqKeyField } from '../components/ApiKeyField';
 import { Icon } from '../components/Icon';
 import { LanguageRecommendedModels, LocalModelPicker } from '../components/LocalModelPicker';
 import { Button, Card, Field, Notice, Segmented } from '../components/ui';
@@ -101,7 +110,20 @@ export function EnginePage({
       </Card>
 
       <Card title={t.engine.polishingTitle} description={t.engine.polishingDescription}>
-        <RewriteModelField state={state} onChange={(rewriteModel) => void update({ rewriteModel })} />
+        <Segmented<RewriteProvider>
+          label={t.engine.polishingProvider}
+          value={settings.rewriteProvider}
+          options={REWRITE_PROVIDERS.map((provider) => ({ value: provider.id, label: provider.label }))}
+          onChange={(rewriteProvider) => void update({ rewriteProvider })}
+        />
+        {settings.rewriteProvider === 'fireworks' ? (
+          <div className="stack">
+            <p className="muted">{t.engine.fireworksText(FIREWORKS_REWRITE_MODEL.label)}</p>
+            <FireworksKeyField state={state} onState={onState} />
+          </div>
+        ) : (
+          <RewriteModelField state={state} onChange={(rewriteModel) => void update({ rewriteModel })} />
+        )}
         {!settings.enhancementEnabled && (
           <Notice
             tone="neutral"
@@ -114,8 +136,8 @@ export function EnginePage({
             {t.engine.polishingOff}
           </Notice>
         )}
-        {settings.enhancementEnabled && settings.transcriptionMode === 'local' && engine.groqKeySet && (
-          <Notice tone="neutral">{t.engine.polishingLocal}</Notice>
+        {settings.enhancementEnabled && settings.transcriptionMode === 'local' && engine.rewriteKeySet && (
+          <Notice tone="neutral">{t.engine.polishingLocal(rewriteProviderLabel(settings.rewriteProvider))}</Notice>
         )}
       </Card>
     </>

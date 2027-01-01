@@ -51,6 +51,9 @@ const api = {
   saveGroqKey: (key: string) =>
     ipcRenderer.invoke('groq:saveKey', key) as Promise<{ result: KeyValidationResult; state: AppState }>,
   clearGroqKey: () => ipcRenderer.invoke('groq:clearKey') as Promise<AppState>,
+  saveFireworksKey: (key: string) =>
+    ipcRenderer.invoke('fireworks:saveKey', key) as Promise<{ result: KeyValidationResult; state: AppState }>,
+  clearFireworksKey: () => ipcRenderer.invoke('fireworks:clearKey') as Promise<AppState>,
   downloadLocalModel: (modelId?: string) => ipcRenderer.invoke('local:download', modelId) as Promise<AppState>,
   cancelLocalModelDownload: () => ipcRenderer.invoke('local:cancelDownload') as Promise<AppState>,
   deleteLocalModel: (modelId: string) => ipcRenderer.invoke('local:delete', modelId) as Promise<AppState>,

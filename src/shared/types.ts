@@ -23,6 +23,8 @@ export type EnhancementLevel = 'none' | 'soft' | 'medium' | 'high';
 export type StyleMode = 'conversation' | 'vibe-coding' | 'custom-plus';
 export type CustomPlusVoice = 'conversation' | 'developer';
 export type TranscriptionMode = 'cloud' | 'local';
+/** Who polishes the transcript. Independent of where it was transcribed. */
+export type RewriteProvider = 'groq' | 'fireworks';
 /** System follows the macOS appearance. */
 export type ThemePreference = 'system' | 'light' | 'dark';
 export type CloudTranscriptionModel = 'whisper-large-v3' | 'whisper-large-v3-turbo';
@@ -74,7 +76,10 @@ export interface AppSettings {
   /** ISO-639-1 code, empty string means auto-detect. */
   language: string;
   groqApiKeyEncrypted: string;
+  fireworksApiKeyEncrypted: string;
   enhancementEnabled: boolean;
+  rewriteProvider: RewriteProvider;
+  /** The Groq model. Fireworks has a single one. */
   rewriteModel: string;
   styleMode: StyleMode;
   customPlusVoice: CustomPlusVoice;
@@ -96,8 +101,8 @@ export interface AppSettings {
   customLocalModels: CustomLocalModelEntry[];
 }
 
-/** Settings as the renderer sees them: the encrypted key never leaves main. */
-export type PublicSettings = Omit<AppSettings, 'groqApiKeyEncrypted'>;
+/** Settings as the renderer sees them: the encrypted keys never leave main. */
+export type PublicSettings = Omit<AppSettings, 'groqApiKeyEncrypted' | 'fireworksApiKeyEncrypted'>;
 
 /** Why the shortcut listener is not running. The UI words it in the current language. */
 export type HotkeyErrorCode =
@@ -171,6 +176,9 @@ export interface LocalModelDownload {
 
 export interface EngineState {
   groqKeySet: boolean;
+  fireworksKeySet: boolean;
+  /** The selected polishing provider has a key. */
+  rewriteKeySet: boolean;
   localModelReady: boolean;
   localModelStatus: LocalModelStatus;
   localModelDownload: LocalModelDownload | null;

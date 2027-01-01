@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 
 import type { AppState, CustomPlusVoice, RuleLevel, StyleMode, UpdateSettingsInput } from '../../shared/types';
+import { rewriteProviderLabel } from '../../shared/models';
 import type { Page } from '../App';
 import { Icon } from '../components/Icon';
 import { InfoTip, Tooltip } from '../components/Tooltip';
@@ -231,7 +232,7 @@ export function StylePage({ state, onState, navigate }: { state: AppState; onSta
 
       <Card title={t.polish.label}>
         <div className="stack">
-          {!state.engine.groqKeySet && polish !== 'off' && (
+          {!state.engine.rewriteKeySet && polish !== 'off' && (
             <Notice
               tone="warning"
               action={
@@ -240,7 +241,7 @@ export function StylePage({ state, onState, navigate }: { state: AppState; onSta
                 </Button>
               }
             >
-              {t.style.needsKey}
+              {t.style.needsKey(rewriteProviderLabel(settings.rewriteProvider))}
             </Notice>
           )}
           <RadioCards<PolishValue>

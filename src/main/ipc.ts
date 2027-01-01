@@ -32,6 +32,8 @@ export interface IpcController {
   updateSettings(updates: UpdateSettingsInput): Promise<AppState>;
   saveGroqKey(key: string): Promise<{ result: KeyValidationResult; state: AppState }>;
   clearGroqKey(): Promise<AppState>;
+  saveFireworksKey(key: string): Promise<{ result: KeyValidationResult; state: AppState }>;
+  clearFireworksKey(): Promise<AppState>;
   downloadLocalModel(modelId?: string): Promise<AppState>;
   cancelLocalModelDownload(): Promise<AppState>;
   deleteLocalModel(modelId: string): Promise<AppState>;
@@ -94,6 +96,8 @@ export function registerIpcHandlers(controller: IpcController): void {
 
   handle('groq:saveKey', (_event, key: unknown) => controller.saveGroqKey(requireString(key, 'the API key')));
   handle('groq:clearKey', () => controller.clearGroqKey());
+  handle('fireworks:saveKey', (_event, key: unknown) => controller.saveFireworksKey(requireString(key, 'the API key')));
+  handle('fireworks:clearKey', () => controller.clearFireworksKey());
   handle('local:download', (_event, modelId?: unknown) => {
     if (modelId !== undefined && typeof modelId !== 'string') {
       throw new Error('Expected a string for the model id.');

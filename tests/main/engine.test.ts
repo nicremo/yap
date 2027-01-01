@@ -8,6 +8,7 @@ const pipeline = vi.hoisted(() => ({
   polish: vi.fn(),
 }));
 const keyState = vi.hoisted(() => ({ set: true }));
+const prewarm = vi.hoisted(() => ({ groq: vi.fn(), fireworks: vi.fn() }));
 const rulesState = vi.hoisted(() => ({ rules: [] as AppRule[] }));
 const historyState = vi.hoisted(() => ({
   entries: [] as Array<{ id: string; appName?: string; styleMode?: string; appRule?: string; status?: string; finalText?: string }>,
@@ -48,8 +49,9 @@ vi.mock('../../src/main/history', () => ({
     return historyState.entries;
   },
 }));
-vi.mock('../../src/main/groq', () => ({ prewarmGroq: vi.fn() }));
-vi.mock('../../src/main/secrets', () => ({ isGroqKeySet: () => keyState.set }));
+vi.mock('../../src/main/groq', () => ({ prewarmGroq: prewarm.groq }));
+vi.mock('../../src/main/fireworks', () => ({ prewarmFireworks: prewarm.fireworks }));
+vi.mock('../../src/main/secrets', () => ({ isGroqKeySet: () => keyState.set, isRewriteKeySet: () => keyState.set }));
 
 import { clipboard } from 'electron';
 
@@ -115,6 +117,8 @@ beforeEach(() => {
   pasteResult = { ok: true };
   peakRms = 0.2;
   keyState.set = true;
+  prewarm.groq.mockClear();
+  prewarm.fireworks.mockClear();
   clipboard.writeText('previous clipboard');
   notify = vi.fn();
   prepareClipboard = vi.fn();
@@ -470,5 +474,29 @@ describe('DictationEngine', () => {
     engine.handleHotkey({ type: 'down' });
     await flush();
     expect(commands.filter((command) => command.type === 'start')).toHaveLength(2);
+  });
+});
+
+describe('opening connections on key down', () => {
+  const press = async (patch: Partial<AppSettings>) => {
+    settings = { ...settings, ...patch };
+    engine.handleHotkey({ type: 'down' });
+    await flush();
+    return { groq: prewarm.groq.mock.calls.length, fireworks: prewarm.fireworks.mock.calls.length };
+  };
+
+  it('warms both providers when Groq transcribes and Fireworks polishes', async () => {
+    expect(await press({ transcriptionMode: 'cloud', rewriteProvider: 'fireworks' })).toEqual({ groq: 1, fireworks: 1 });
+  });
+
+  it('warms only the polishing provider for local transcription', async () => {
+    expect(await press({ transcriptionMode: 'local', rewriteProvider: 'fireworks' })).toEqual({ groq: 0, fireworks: 1 });
+  });
+
+  it('touches no network when everything is local', async () => {
+    expect(await press({ transcriptionMode: 'local', rewriteProvider: 'fireworks', enhancementEnabled: false })).toEqual({
+      groq: 0,
+      fireworks: 0,
+    });
   });
 });

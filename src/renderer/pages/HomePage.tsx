@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
 import { formatNumber, formatSeconds, type Messages } from '../../shared/i18n';
+import { rewriteProviderLabel } from '../../shared/models';
 import type { AppState, HistoryEntry } from '../../shared/types';
 import type { Page } from '../App';
 import { appliedPolish, formatDate, HistoryList } from '../components/HistoryList';
@@ -241,7 +242,7 @@ function PolishControl({ state, onState }: { state: AppState; onState: (next: Ap
     <div className="polish-control">
       <div className="row-text">
         <strong>{t.home.polish}</strong>
-        <span>{state.engine.groqKeySet || current === 'off' ? t.polish.captions[current] : t.home.polishNeedsKey}</span>
+        <span>{state.engine.rewriteKeySet || current === 'off' ? t.polish.captions[current] : t.home.polishNeedsKey(rewriteProviderLabel(state.settings.rewriteProvider))}</span>
       </div>
       <Segmented<PolishValue>
         label={t.home.polish}
