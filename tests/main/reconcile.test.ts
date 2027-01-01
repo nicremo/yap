@@ -45,7 +45,7 @@ describe('carrying a polish over to the final transcript', () => {
       .toBe('Die Tests laufen mit 312 von 318 erfolgreich.');
     expect(text({ draft: 'das macht jonas ruh, oder anna', final: 'das macht Jonas Truh oder Anna', polished: 'Das macht Jonas Ruh, oder Anna?' }))
       .toBe('Das macht Jonas Truh, oder Anna?');
-    expect(text({ draft: 'schreibt mir eine mail', final: 'schreib mir eine Mail', polished: 'Schreibt mir eine Mail.' })).toBe('Schreib mir eine Mail.');
+    expect(text({ draft: 'legt mir eine mail an', final: 'leg mir eine Mail an', polished: 'Legt mir eine Mail an.' })).toBe('Leg mir eine Mail an.');
   });
 
   it('adds words the draft missed, also a "nicht" and also at the end', () => {
@@ -77,6 +77,8 @@ describe('carrying a polish over to the final transcript', () => {
     expect(text({ ...input, level: 'medium' })).toBe(input.polished);
     expect(text({ draft: 'die sechs tests betreffen alle den export', final: 'Die sechs Tests. Betreffen alle den Export.', polished: 'Die sechs Tests betreffen alle den Export.' }))
       .toBe('Die sechs Tests betreffen alle den Export.');
+    expect(text({ draft: 'das sind 40 %, die meisten wollen das', final: 'Das sind 40%. Die meisten wollen das.', polished: 'Das sind 40 %, die meisten wollen das.' }))
+      .toBe('Das sind 40 %. Die meisten wollen das.');
     // An abbreviation is not the end of a sentence, and neither is a date.
     expect(text({ draft: 'am 3. november', final: 'am 3. November', polished: 'Am 3. November.' })).toBe('Am 3. November.');
   });
@@ -134,6 +136,12 @@ describe('giving up, so the final transcript gets its own polish', () => {
 
   it('when the model rewrote the misheard words', () => {
     conflict({ draft: 'ich gebe das ab', final: 'ich nehme das ab', polished: 'Ich überreiche das ab.', level: 'high' });
+  });
+
+  it('when one of two similar plain words must be a slip', () => {
+    conflict({ draft: 'ich möchte eine zahlung tätigen', final: 'ich möchte eine Zahlung tweetigen', polished: 'Ich möchte eine Zahlung tätigen.' });
+    // Names and nouns are not up for discussion.
+    expect(text({ draft: 'zeig mir die transaktion', final: 'zeig mir die Transaktionen', polished: 'Zeig mir die Transaktion.' })).toBe('Zeig mir die Transaktionen.');
   });
 
   it('when several words were missed in the middle', () => {

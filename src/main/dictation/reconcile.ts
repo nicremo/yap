@@ -67,7 +67,7 @@ export function canonical(token: string): string {
     return core
       .replace(/^(\d{1,2})[.:](\d{2})$/, '$1:$2')
       .replace(/(\d)\.(?=\d{3}(?!\d))/g, '$1')
-      .replace(/[\u00a0\u202f'-]/g, '');
+      .replace(/[\s\u202f'-]/g, '');
   }
   const number = parseNumberWord(core);
   if (number !== null) return String(number);
@@ -86,7 +86,7 @@ interface SpacedToken extends Token {
 
 function tokenize(text: string): SpacedToken[] {
   const tokens: SpacedToken[] = [];
-  for (const [, raw, space] of text.trim().matchAll(/(\S+)(\s*)/g)) {
+  for (const [, raw, space] of text.trim().matchAll(/(\d[\d.,]*\s[%€]\S*|\S+)(\s*)/g)) {
     const key = canonical(raw);
     // A lone dash or bullet says nothing; glue it to the whitespace of the word before.
     if (key === '' && tokens.length > 0) tokens[tokens.length - 1].space += raw + space;
@@ -206,6 +206,18 @@ function touchesSentence(d: Token[], rewrite: Change, start: number, end: number
   if (rewrite.aStart >= start && rewrite.aEnd <= end) return false;
   const [from, to] = rewrite.aEnd <= start ? [rewrite.aEnd, start] : [end, rewrite.aStart];
   return !d.slice(Math.max(0, from - (rewrite.aEnd > rewrite.aStart ? 1 : 0)), to).some((token) => SENTENCE_END.test(token.raw));
+}
+
+/**
+ * "tätigen" in the draft, "tweetigen" in the final transcript: one of them is
+ * a slip, and polishing would repair it in context. Only for plain words. With
+ * nouns and names the small differences are real ones, and the final
+ * transcript is right about them.
+ */
+function doubtful(drafted: string, final: Token): boolean {
+  if (!/^\p{Ll}/u.test(final.raw) || /\d/.test(final.key)) return false;
+  const length = Math.max(drafted.length, final.key.length);
+  return Math.min(drafted.length, final.key.length) >= 6 && distance(drafted, final.key) <= Math.ceil(length * 0.34);
 }
 
 /* Words that polishing removes or acts on. If one is new in the final text, the model has to see it. */
@@ -382,6 +394,9 @@ export function reconcile({ draft, polished, final, level, terms, numberRule = f
     }
     if (level !== 'none' && words.some((word) => CUES.has(word.key) || COLLOQUIAL.has(word.key))) {
       return { kind: 'conflict', reason: 'cue word' };
+    }
+    if (inPolished === heard && words.length === 1 && aEnd - aStart === 1 && doubtful(heard, words[0])) {
+      return { kind: 'conflict', reason: 'doubtful word' };
     }
     if (words.slice(0, -1).some((word) => SENTENCE_END.test(word.raw))) return { kind: 'conflict', reason: 'sentence boundary' };
     if (words.some((word) => resemblesTerm(word.key, terms)) || resemblesTerm(inFinal, terms)) {

@@ -45,9 +45,9 @@ describe('PolishAhead', () => {
 
   it('lets the final transcript correct a misheard word and calls off the second request', async () => {
     const { ahead, signals, say } = setup();
-    await say('wir sehen uns norgen', { final: true });
-    const result = await ahead.finish('Wir sehen uns morgen', STYLE);
-    expect(result).toMatchObject({ text: 'Wir sehen uns morgen.', ahead: 'merged' });
+    await say('wir sehen uns montag', { final: true });
+    const result = await ahead.finish('Wir sehen uns Mittwoch', STYLE);
+    expect(result).toMatchObject({ text: 'Wir sehen uns Mittwoch.', ahead: 'merged' });
     expect(signals.at(-1)?.aborted).toBe(true);
   });
 
