@@ -42,12 +42,12 @@ const VALIDATION_TIMEOUT_MS = 10_000;
  * How long a dictation waits for its polish before the transcript goes out as
  * it is. Covers the whole attempt, retry included.
  *
- * Calibrated on 108 requests over a prewarmed connection on busy Wi-Fi:
- * 60 to 90 characters took 427 ms (p95 616), 500 to 600 characters 567 ms
- * (p95 824). One of the 108 would have missed this deadline.
+ * Calibrated on 132 requests over a prewarmed connection on busy Wi-Fi:
+ * 60 to 90 characters took about 430 ms, 450 to 600 characters about 560 ms,
+ * p95 stayed under 850 ms. One of the 132 would have missed this deadline.
  */
 export function fireworksDeadlineMs(textLength: number): number {
-  return Math.min(4_000, 900 + Math.ceil(textLength / 2));
+  return Math.min(4_000, 1_000 + Math.ceil(textLength / 2));
 }
 
 let lastPrewarmAt = 0;
